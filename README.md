@@ -69,8 +69,10 @@ Window registry methods (see [Window registry](#window-registry-srcwindow-regist
 | `updateWindow(id, patch)` | Reports title, icon, flag or rect changes. |
 | `setActiveWindow(id)` | Brings a window to the front; clears `hidden` and `minimized`. |
 | `hasWindow(id)`, `getWindow(id)` | Lookup. |
-| `getWindows({ excludeSpecial, excludeMinimized, kind })` | Windows in registration order. |
+| `getWindows({ excludeSpecial, excludeMinimized, excludeHidden, kind })` | Windows in registration order. Excluding both minimized and hidden windows leaves the shown ones. Each entry carries its `zOrder`, so for example the front document window, even while a help window is on top, is the entry with the highest `zOrder` of `getWindows({ excludeSpecial: true, excludeHidden: true, excludeMinimized: true })`. |
 | `getActiveWindow()` | Topmost shown window or `null`. |
+
+The `zOrder` of an entry is its position in the stacking order: `0` for the bottom window, higher for windows above it. It is the order the host reported: a registered window starts on top and `setActiveWindow` brings a window to the front. The desktop does not read stacking from the DOM, so a host that raises windows by other means must report them with `setActiveWindow`. The rank is set by the desktop and ignored in `updateWindow` patches; it changes for other windows whenever one is raised.
 
 Layout methods, identical to the ExtJS desktop:
 
@@ -210,6 +212,7 @@ A window entry:
 | `hiddenInTaskbar` | boolean | No task button. |
 | `hidden`, `minimized`, `maximized` | boolean | Window state. |
 | `rect` | rect \| null | Last known position and size. |
+| `zOrder` | number | Read only. Position in the stacking order, `0` is the bottom window. Entries returned by the registry carry it; it cannot be registered or updated. |
 
 | Method | Description |
 |---|---|
@@ -220,7 +223,7 @@ A window entry:
 | `get(id)`, `has(id)`, `size` | Lookup. Entries are frozen snapshots. |
 | `getActive()`, `getActiveId()` | The topmost window that is neither hidden nor minimized. |
 | `isVisible(id)` | Shown, i.e. neither hidden nor minimized. |
-| `getAll({ excludeSpecial, excludeMinimized, kind })` | Windows in registration order, optionally only those of one `kind`. |
+| `getAll({ excludeSpecial, excludeMinimized, excludeHidden, kind })` | Windows in registration order, optionally only those of one `kind` (`kind: null` matches windows without one). Entries carry their `zOrder`. |
 | `getZOrder()` | Windows from bottom to top. |
 | `getTaskbarItems()` | `{ id, title, icon, active, hidden, minimized, maximized }` for every window with a task button. |
 | `getOccupiedPositions()` | Top-left corners of shown windows. |

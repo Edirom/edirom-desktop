@@ -31,6 +31,7 @@ describe('WindowRegistry', () => {
                 hidden: false,
                 minimized: false,
                 maximized: false,
+                zOrder: 0,
                 rect: null
             });
             assert.equal(registry.size, 1);
@@ -174,6 +175,15 @@ describe('WindowRegistry', () => {
             );
         });
 
+        it('filters hidden windows', () => {
+            registry.update('score', { hidden: true });
+            assert.deepEqual(registry.getAll({ excludeHidden: true }).map((w) => w.id), ['search', 'text']);
+            assert.deepEqual(
+                registry.getAll({ excludeHidden: true, excludeMinimized: true }).map((w) => w.id),
+                ['search']
+            );
+        });
+
         it('lists task bar items without hidden-in-taskbar windows', () => {
             assert.deepEqual(registry.getTaskbarItems().map((i) => ({ ...i })), [
                 { id: 'score', title: 'Score', icon: null, active: false, hidden: false, minimized: false, maximized: false },
@@ -187,6 +197,66 @@ describe('WindowRegistry', () => {
             registry.update('search', { hidden: true });
             assert.equal(registry.isVisible('search'), false);
             assert.equal(registry.isVisible('unknown'), false);
+        });
+    });
+
+    describe('zOrder of entries', () => {
+        const ranks = (windows) => Object.fromEntries(windows.map((w) => [w.id, w.zOrder]));
+
+        beforeEach(() => {
+            registry.register({ id: 'score' });
+            registry.register({ id: 'search', special: true });
+            registry.register({ id: 'text' });
+        });
+
+        it('ranks windows from the bottom (0) up, newly registered ones on top', () => {
+            assert.deepEqual(ranks(registry.getAll()), { score: 0, search: 1, text: 2 });
+            assert.equal(registry.get('text').zOrder, 2);
+        });
+
+        it('moves an activated window to the top without changing registration order', () => {
+            registry.setActive('score');
+
+            assert.deepEqual(ranks(registry.getAll()), { score: 2, search: 0, text: 1 });
+            assert.deepEqual(registry.getAll().map((w) => w.id), ['score', 'search', 'text']);
+            assert.equal(registry.setActive('search').zOrder, 2);
+        });
+
+        it('closes the gap when a window is unregistered', () => {
+            registry.unregister('search');
+            assert.deepEqual(ranks(registry.getAll()), { score: 0, text: 1 });
+        });
+
+        it('ranks hidden and minimized windows too, and keeps their rank', () => {
+            registry.update('text', { minimized: true });
+            registry.update('score', { hidden: true });
+            assert.deepEqual(ranks(registry.getAll()), { score: 0, search: 1, text: 2 });
+        });
+
+        it('keeps the rank in the entries returned by register and update', () => {
+            assert.equal(registry.register({ id: 'extra' }).zOrder, 3);
+            assert.equal(registry.update('score', { title: 'Score' }).zOrder, 0);
+        });
+
+        it('ignores a zOrder in an update patch', () => {
+            registry.update('score', { zOrder: 99 });
+            assert.equal(registry.get('score').zOrder, 0);
+        });
+
+        it('finds the front document window by the highest rank among the shown, non-special windows', () => {
+            const front = (windows) => windows.reduce((top, w) => (!top || w.zOrder > top.zOrder ? w : top), null);
+            const documents = { excludeSpecial: true, excludeHidden: true, excludeMinimized: true };
+
+            registry.setActive('search');
+            assert.equal(registry.getActiveId(), 'search');
+            assert.equal(front(registry.getAll(documents)).id, 'text');
+
+            registry.update('text', { minimized: true });
+            assert.equal(front(registry.getAll(documents)).id, 'score');
+
+            registry.update('score', { minimized: true });
+            assert.equal(front(registry.getAll(documents)), null);
+            assert.equal(front(registry.getAll({ excludeSpecial: true })).id, 'text');
         });
     });
 
