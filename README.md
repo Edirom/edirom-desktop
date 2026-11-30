@@ -69,7 +69,7 @@ Window registry methods (see [Window registry](#window-registry-srcwindow-regist
 | `updateWindow(id, patch)` | Reports title, icon, flag or rect changes. |
 | `setActiveWindow(id)` | Brings a window to the front; clears `hidden` and `minimized`. |
 | `hasWindow(id)`, `getWindow(id)` | Lookup. |
-| `getWindows({ excludeSpecial, excludeMinimized, excludeHidden, kind })` | Windows in registration order. Excluding both minimized and hidden windows leaves the shown ones. Each entry carries its `zOrder`, so for example the front document window, even while a help window is on top, is the entry with the highest `zOrder` of `getWindows({ excludeSpecial: true, excludeHidden: true, excludeMinimized: true })`. |
+| `getWindows({ excludeSpecial, excludeMinimized, excludeHidden, kind })` | Windows in registration order. |
 | `getActiveWindow()` | Topmost shown window or `null`. |
 
 The `zOrder` of an entry is its position in the stacking order: `0` for the bottom window, higher for windows above it. It is the order the host reported: a registered window starts on top and `setActiveWindow` brings a window to the front. The desktop does not read stacking from the DOM, so a host that raises windows by other means must report them with `setActiveWindow`. The rank is set by the desktop and ignored in `updateWindow` patches; it changes for other windows whenever one is raised.
