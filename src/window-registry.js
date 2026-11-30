@@ -4,12 +4,25 @@ const FLAGS = ['hidden', 'minimized', 'maximized'];
 const DESCRIPTORS = ['title', 'icon', 'kind', 'special', 'hiddenInTaskbar'];
 const STRING_DESCRIPTORS = ['title', 'icon', 'kind'];
 
-function snapshot(entry) {
-    return Object.freeze({ ...entry, rect: entry.rect ? Object.freeze({ ...entry.rect }) : null });
+function snapshot(entry, zOrder) {
+    return Object.freeze({ ...entry, zOrder, rect: entry.rect ? Object.freeze({ ...entry.rect }) : null });
 }
 
 function isShown(entry) {
     return !entry.hidden && !entry.minimized;
+}
+
+/**
+ * Filter shared by the listing methods. Without `kind` every kind matches;
+ * `kind: null` matches windows that have none. A shown window is one that
+ * is neither hidden nor minimized.
+ */
+function matches(entry, { excludeSpecial = false, excludeMinimized = false, excludeHidden = false, kind } = {}) {
+    if (excludeSpecial && entry.special) return false;
+    if (excludeMinimized && entry.minimized) return false;
+    if (excludeHidden && entry.hidden) return false;
+    if (kind !== undefined && entry.kind !== kind) return false;
+    return true;
 }
 
 /**
@@ -100,7 +113,7 @@ export class WindowRegistry extends EventTarget {
 
     get(id) {
         const entry = this.#windows.get(id);
-        return entry ? snapshot(entry) : null;
+        return entry ? snapshot(entry, this.#zOrder.indexOf(id)) : null;
     }
 
     get size() {
@@ -120,14 +133,15 @@ export class WindowRegistry extends EventTarget {
         return Boolean(entry && isShown(entry));
     }
 
-    /** Windows in registration order. */
-    getAll({ excludeSpecial = false, excludeMinimized = false, kind } = {}) {
+    /**
+     * Windows in registration order, optionally filtered (`excludeSpecial`,
+     * `excludeMinimized`, `excludeHidden`, `kind`). Each entry carries its
+     * `zOrder`: 0 for the bottom window, higher for windows above it.
+     */
+    getAll(options) {
         const result = [];
         for (const entry of this.#windows.values()) {
-            if (excludeSpecial && entry.special) continue;
-            if (excludeMinimized && entry.minimized) continue;
-            if (kind !== undefined && entry.kind !== kind) continue;
-            result.push(snapshot(entry));
+            if (matches(entry, options)) result.push(snapshot(entry, this.#zOrder.indexOf(entry.id)));
         }
         return result;
     }
