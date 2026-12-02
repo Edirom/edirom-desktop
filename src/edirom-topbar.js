@@ -7,7 +7,7 @@ template.innerHTML = `
     :host {${THEME_TOKENS}
         display: block;
         font: var(--_ed-font);
-        color: var(--_ed-primary);
+        color: var(--_ed-text);
     }
 
     :host([hidden]) {

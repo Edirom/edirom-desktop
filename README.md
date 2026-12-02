@@ -165,7 +165,9 @@ English defaults; pass translations through the `labels` attribute or property. 
 
 | Custom property | Default | Description |
 |---|---|---|
-| `--primary-color` | `#000000` | Text and focus outlines. |
+| `--primary-color` | `#000000` | Focus outlines. |
+| `--text-color` | `#000000` | Text of both bars, e.g. the window titles on the task buttons. |
+| `--icon-color` | text color | Icon color (applied by `<edirom-icon>`). |
 | `--secondary-color` | `#cacaca` | Hover background in menus (also used by `<edirom-icon>`). |
 | `--edirom-desktop-bar-background` | `#cccccc` | Base color of both bars. |
 | `--edirom-desktop-muted-color` | `#666666` | Home label, clock. |
