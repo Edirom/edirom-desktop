@@ -112,13 +112,13 @@ template.innerHTML = `
     }
 
     .work.is-select:hover {
-        background: #f4f7fa;
+        background: var(--edirom-hover-background, #f4f7fa);
     }
 
     /* The native :open state of the select, so it also ends when the same option is chosen again. */
     .work.is-select:has(select:open) {
-        background: #e8f2fc;
-        color: #14508f;
+        background: var(--edirom-selected-background, #e8f2fc);
+        color: var(--edirom-selected-color, #14508f);
         font-weight: 700;
     }
 
@@ -160,10 +160,10 @@ template.innerHTML = `
             padding: 12px 6px;
             border: 0;
             border-radius: 12px;
-            background: #ffffff;
-            box-shadow: 0 3px 5px rgba(0, 0, 0, 0.3);
+            background: var(--edirom-popup-background, #ffffff);
+            box-shadow: var(--edirom-popup-shadow, 0 3px 5px rgba(0, 0, 0, 0.3));
             font: inherit;
-            color: #161821;
+            color: var(--_ed-text);
         }
 
         select.work-title option {
@@ -172,9 +172,9 @@ template.innerHTML = `
             height: 40px;
             padding: 11px 12px;
             overflow: hidden;
-            border-radius: 10px;
-            background: #ffffff;
-            color: #161821;
+            border-radius: var(--edirom-control-radius, 10px);
+            background: var(--edirom-popup-background, #ffffff);
+            color: var(--_ed-text);
             font-weight: 400;
             line-height: 18px;
             text-overflow: ellipsis;
@@ -193,7 +193,7 @@ template.innerHTML = `
         /* Hovered or focused entries get a light background only. */
         select.work-title option:hover,
         select.work-title option:focus {
-            background: #f4f7fa;
+            background: var(--edirom-hover-background, #f4f7fa);
             outline: 0;
         }
 
@@ -202,8 +202,8 @@ template.innerHTML = `
         select.work-title option:checked,
         select.work-title option:checked:hover,
         select.work-title option:checked:focus {
-            background: #e8f2fc;
-            color: #14508f;
+            background: var(--edirom-selected-background, #e8f2fc);
+            color: var(--edirom-selected-color, #14508f);
             font-weight: 700;
         }
     }
@@ -310,7 +310,7 @@ template.innerHTML = `
             <slot name="logo"><edirom-icon name="home"></edirom-icon></slot>
         </button>
         <span class="home-label" part="home-label"></span>
-        <span class="separator" aria-hidden="true"></span>
+        <span class="separator" part="topbar-separator" aria-hidden="true"></span>
         <div class="work" part="work-switch" hidden>
             <span class="work-title"></span>
             <span class="chevron" part="chevron" aria-hidden="true"></span>

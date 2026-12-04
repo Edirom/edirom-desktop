@@ -101,7 +101,7 @@ template.innerHTML = `
         border: 0;
     }
 </style>
-<edirom-topbar part="topbar" exportparts="bar, home-button, home-label, work-switch, chevron, chevron-open, search, search-field, search-button, search-icon, actions"><slot name="topbar-actions" slot="actions"></slot></edirom-topbar>
+<edirom-topbar part="topbar" exportparts="bar, home-button, home-label, topbar-separator, work-switch, chevron, chevron-open, search, search-field, search-button, search-icon, actions"><slot name="topbar-actions" slot="actions"></slot></edirom-topbar>
 <div class="surface" part="surface">
     <div class="wallpaper" part="wallpaper"></div>
     <div class="workspace" part="workspace" role="main"><slot name="workspace"></slot></div>
