@@ -15,6 +15,7 @@ export const TASKBAR_LABELS = Object.freeze({
     taskbar: 'Task bar',
     windowTools: 'Window tools',
     appTools: 'Help and settings',
+    sortCascade: 'Arrange windows in a cascade',
     sortGrid: 'Arrange windows in a grid',
     sortVertical: 'Arrange windows vertically',
     sortHorizontal: 'Arrange windows horizontally',

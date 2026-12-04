@@ -6,14 +6,24 @@ import { taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows,
 
 const CLOCK_INTERVAL_MS = 10000;
 
-const TOOLS = [
-    { action: 'sort-grid', icon: 'eo_sort_grid', label: 'sortGrid' },
-    { action: 'sort-vertical', icon: 'eo_sort_vertical', label: 'sortVertical' },
-    { action: 'sort-horizontal', icon: 'eo_sort_horizontal', label: 'sortHorizontal' },
-    { separator: true },
-    { action: 'toggle-measures', icon: 'eo_toggle_measures', label: 'showMeasures', pressedBy: 'measures-visible' },
-    { action: 'toggle-annotations', icon: 'eo_toggle_annotations', label: 'showAnnotations', pressedBy: 'annotations-visible' },
-    { action: 'concordance-navigator', icon: 'eo_concordance_navigator', label: 'concordanceNav', pressedBy: 'concordance-navigator-open' }
+// The layout switcher. Its icons are masks (`mask`), whose images come from the theme through the
+// parts `tool-icon-<action>`. `sort-cascade` is a placeholder without a function yet.
+const LAYOUT_TOOLS = [
+    { action: 'sort-cascade', label: 'sortCascade', mask: true, disabled: true, part: 'layout-tool' },
+    { action: 'sort-grid', label: 'sortGrid', mask: true, part: 'layout-tool' },
+    { action: 'sort-vertical', label: 'sortVertical', mask: true, part: 'layout-tool' },
+    { action: 'sort-horizontal', label: 'sortHorizontal', mask: true, part: 'layout-tool' }
+];
+
+// The two global toggles, grouped, and the concordance navigator button. Pressed state is exposed
+// to the theme as the extra part token `tool-pressed`.
+const TOGGLE_TOOLS = [
+    { action: 'toggle-measures', label: 'showMeasures', pressedBy: 'measures-visible', mask: true, part: 'toggle-tool' },
+    { action: 'toggle-annotations', label: 'showAnnotations', pressedBy: 'annotations-visible', mask: true, part: 'toggle-tool' }
+];
+
+const CONCORDANCE_TOOLS = [
+    { action: 'concordance-navigator', label: 'concordanceNav', pressedBy: 'concordance-navigator-open', mask: true, part: 'concordance-tool' }
 ];
 
 const END_TOOLS = [
@@ -23,10 +33,15 @@ const END_TOOLS = [
 ];
 
 function toolMarkup(tools) {
-    return tools.map((tool) => tool.separator
-        ? '<span class="separator" aria-hidden="true"></span>'
-        : `<button type="button" class="tool" part="tool" data-action="${tool.action}"${tool.pressedBy ? ' aria-pressed="false"' : ''}><edirom-icon name="${tool.icon}" aria-hidden="true"></edirom-icon></button>`
-    ).join('');
+    return tools.map((tool) => {
+        if (tool.separator) return '<span class="separator" aria-hidden="true"></span>';
+
+        const icon = tool.mask
+            ? `<span class="tool-icon" part="tool-icon tool-icon-${tool.action}" aria-hidden="true"></span>`
+            : `<edirom-icon name="${tool.icon}" aria-hidden="true"></edirom-icon>`;
+        const part = tool.part ? `tool ${tool.part}` : 'tool';
+        return `<button type="button" class="tool" part="${part}" data-action="${tool.action}"${tool.pressedBy ? ' aria-pressed="false"' : ''}${tool.disabled ? ' disabled' : ''}>${icon}</button>`;
+    }).join('');
 }
 
 const template = document.createElement('template');
@@ -34,7 +49,7 @@ template.innerHTML = `
 <style>
     :host {${THEME_TOKENS}
         display: block;
-        font: var(--_ed-font);
+        font: var(--edirom-taskbar-font, var(--_ed-font));
         color: var(--_ed-text);
     }
 
@@ -81,6 +96,32 @@ template.innerHTML = `
 
     .tool[hidden] {
         display: none;
+    }
+
+    .layout-switcher,
+    .toggle-tools {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 2px;
+    }
+
+    /* A mask icon takes its image from the theme (parts "tool-icon-<action>"). */
+    .tool-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        background-color: var(--edirom-icon-color, var(--icon-color, currentColor));
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+    }
+
+    .tool:disabled {
+        cursor: default;
     }
 
     .tool[aria-pressed="true"] {
@@ -184,8 +225,8 @@ template.innerHTML = `
     ${MENU_STYLES}
 </style>
 <div class="bar" part="bar" role="region">
-    <div class="tools" part="tools-start" role="toolbar">${toolMarkup(TOOLS)}</div>
-    <span class="separator" aria-hidden="true"></span>
+    <div class="tools" part="tools-start" role="toolbar"><div class="layout-switcher" part="layout-switcher" role="group">${toolMarkup(LAYOUT_TOOLS)}</div><div class="toggle-tools" part="toggle-tools" role="group">${toolMarkup(TOGGLE_TOOLS)}</div>${toolMarkup(CONCORDANCE_TOOLS)}</div>
+    <span class="separator" part="taskbar-separator" aria-hidden="true"></span>
     <div class="windows" part="window-bar" role="toolbar"></div>
     <div class="tools" part="tools-end" role="toolbar">${toolMarkup(END_TOOLS)}</div>
     <time class="clock" part="clock" hidden></time>
@@ -249,7 +290,7 @@ export class EdiromTaskbar extends HTMLElement {
         shadow.append(this.#windowMenu.element);
 
         // One Tab stop per toolbar. Arrow keys move inside that toolbar.
-        this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool');
+        this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool:not(:disabled)');
         this.#toolsEndFocus = new RovingFocus(this.#elements.toolsEnd, '.tool');
         this.#windowBarFocus = new RovingFocus(this.#elements.windowBar, '.task');
 
@@ -316,6 +357,8 @@ export class EdiromTaskbar extends HTMLElement {
     set concordanceNavigatorOpen(value) { toggleAttribute(this, 'concordance-navigator-open', value); }
 
     #onToolClick(action) {
+        if (!(action in GLOBAL_TOGGLES) && !(action in SIMPLE_REQUESTS)) return;
+
         if (action in GLOBAL_TOGGLES) {
             const [attribute, type] = GLOBAL_TOGGLES[action];
             const visible = !this.hasAttribute(attribute);
@@ -389,14 +432,15 @@ export class EdiromTaskbar extends HTMLElement {
         const focused = this.shadowRoot.activeElement;
 
         this.shadowRoot.querySelectorAll('.tool').forEach((tool) => {
-            const config = [...TOOLS, ...END_TOOLS].find((t) => t.action === tool.dataset.action);
+            const config = [...LAYOUT_TOOLS, ...TOGGLE_TOOLS, ...CONCORDANCE_TOOLS, ...END_TOOLS].find((t) => t.action === tool.dataset.action);
             const label = labels[config.label];
             tool.title = label;
             tool.setAttribute('aria-label', label);
 
             if (config.pressedBy) {
-                tool.setAttribute('aria-pressed', String(this.hasAttribute(config.pressedBy)));
-            }
+                const pressed = this.hasAttribute(config.pressedBy);
+                tool.setAttribute('aria-pressed', String(pressed));
+                tool.part.toggle('tool-pressed', pressed);            }
             if (config.shownBy) {
                 tool.hidden = !this.hasAttribute(config.shownBy);
             }

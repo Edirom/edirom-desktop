@@ -106,7 +106,7 @@ template.innerHTML = `
     <div class="workspace" part="workspace" role="main"><slot name="workspace"></slot></div>
     <div class="navigator" part="navigator" hidden><slot name="navigator"></slot></div>
 </div>
-<edirom-taskbar part="taskbar"></edirom-taskbar>
+<edirom-taskbar part="taskbar" exportparts="bar:taskbar-bar, tools-start, layout-switcher, layout-tool, tool-icon, tool-icon-sort-cascade, tool-icon-sort-grid, tool-icon-sort-vertical, tool-icon-sort-horizontal, toggle-tools, toggle-tool, concordance-tool, tool-pressed, tool-icon-toggle-measures, tool-icon-toggle-annotations, tool-icon-concordance-navigator, taskbar-separator, tools-end, tool, window-bar, task-button, clock, menu, menu-item"></edirom-taskbar>
 <div class="visually-hidden" role="status" aria-live="polite"></div>
 `;
 

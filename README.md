@@ -157,7 +157,7 @@ English defaults; pass translations through the `labels` attribute or property. 
 |---|---|
 | `<edirom-desktop>` | `workspace` |
 | `<edirom-topbar>` | `topbar`, `home`, `homeLabel`, `workSwitch`, `searchField`, `search` |
-| `<edirom-taskbar>` | `taskbar`, `windowTools`, `appTools`, `sortGrid`, `sortVertical`, `sortHorizontal`, `showMeasures`, `showAnnotations`, `concordanceNav`, `windowBar`, `about`, `help`, `languageSwitch`, `windowMenu`, `restore`, `minimize`, `maximize`, `close`, `closeOther`, `closeAll`, `stateMinimized`, `stateHidden`, `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal`, `windowsClosed` |
+| `<edirom-taskbar>` | `taskbar`, `windowTools`, `appTools`, `sortCascade`, `sortGrid`, `sortVertical`, `sortHorizontal`, `showMeasures`, `showAnnotations`, `concordanceNav`, `windowBar`, `about`, `help`, `languageSwitch`, `windowMenu`, `restore`, `minimize`, `maximize`, `close`, `closeOther`, `closeAll`, `stateMinimized`, `stateHidden`, `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal`, `windowsClosed` |
 
 `workspace` names the main landmark. `topbar`, `taskbar`, `windowTools`, `appTools` and `windowBar` name the banner, the task bar region and its toolbars. `stateMinimized` and `stateHidden` are added to a task button's accessible name. `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal` and `windowsClosed` are the live announcements; `windowsClosed` may contain `{count}`.
 
@@ -175,12 +175,13 @@ English defaults; pass translations through the `labels` attribute or property. 
 | `--edirom-desktop-background` | gradient from `#586e75` to `#839496` | Background of the desktop surface, below the wallpaper. |
 | `--edirom-topbar-height` | `41px` | |
 | `--edirom-topbar-search-width` | `180px` | |
-| `--edirom-taskbar-height` | `42px` | |
+| `--edirom-taskbar-height` | `42px` | Height of the task bar card. |
+| `--edirom-taskbar-font` | font of the bars | Font of the task bar only. |
 | `--edirom-taskbar-button-width` | `140px` | |
 
 Parts of `<edirom-desktop>`: `topbar`, `surface`, `wallpaper`, `workspace`, `navigator`, `taskbar`. The surface is its own stacking context, so window z-indices never cover the bars or their menus.
 
-Parts of the bars: `bar`, `home-button`, `home-label`, `work-switch`, `chevron`, `chevron-open`, `search`, `search-field`, `search-button`, `search-icon`, `actions`, `tools-start`, `tools-end`, `tool`, `window-bar`, `task-button`, `clock`, `menu`, `menu-item`. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`. `chevron` (and `chevron-open`, shown instead of it while the work select is open) and `search-icon` are masks (and in browsers with customizable selects, `appearance: base-select`, the list of the work select is styled like the design's menu; other browsers show their native list): the host sets their `mask-image`, the icon takes its color from the component.
+Parts of the bars: `bar`, `home-button`, `home-label`, `work-switch`, `chevron`, `chevron-open`, `search`, `search-field`, `search-button`, `search-icon`, `actions`, `taskbar-bar`, `tools-start`, `layout-switcher`, `layout-tool`, `tool-icon`, `tool-icon-sort-cascade`, `tool-icon-sort-grid`, `tool-icon-sort-vertical`, `tool-icon-sort-horizontal`, `toggle-tools`, `toggle-tool`, `concordance-tool`, `tool-pressed`, `tool-icon-toggle-measures`, `tool-icon-toggle-annotations`, `tool-icon-concordance-navigator`, `taskbar-separator`, `tools-end`, `tool`, `window-bar`, `task-button`, `clock`, `menu`, `menu-item`. The four buttons of the layout switcher (`layout-switcher`) have the parts `tool` and `layout-tool`; their icons are masks (`tool-icon` plus `tool-icon-<action>`) whose `mask-image` the host sets. The first button (`sort-cascade`) is a disabled placeholder without a function yet. The two toggles sit in `toggle-tools` (parts `tool` and `toggle-tool`), the concordance navigator button has the parts `tool` and `concordance-tool`; the two toggles have mask icons and get the extra part `tool-pressed` while they are pressed (`::part()` cannot match `aria-pressed`). The concordance navigator button is always a blue tile with the white glyph `ic-Concordance-white.svg`, drawn as an image instead of a mask; it has no pressed look of its own, as in the design. `taskbar-separator` is the divider between the left tools and the window bar. The `bar` of the task bar is exported as `taskbar-bar`, so it does not share a part name with the top bar. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`. `chevron` (and `chevron-open`, shown instead of it while the work select is open) and `search-icon` are masks (and in browsers with customizable selects, `appearance: base-select`, the list of the work select is styled like the design's menu; other browsers show their native list): the host sets their `mask-image`, the icon takes its color from the component.
 
 ## Layout (`src/layout.js`)
 
