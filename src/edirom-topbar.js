@@ -1,4 +1,4 @@
-import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch, toggleAttribute } from './shared.js';
+import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch } from './shared.js';
 import { TOPBAR_LABELS } from './labels.js';
 
 const template = document.createElement('template');
@@ -104,10 +104,9 @@ template.innerHTML = `
 
     /* Several works: a 40px pill with the states of the design (default, hover, open). */
     .work.is-select {
-        gap: 28px;
+        position: relative;
         box-sizing: border-box;
         height: 40px;
-        padding: 11px 12px;
         border-radius: 10px;
         cursor: pointer;
     }
@@ -116,18 +115,22 @@ template.innerHTML = `
         background: #f4f7fa;
     }
 
-    .work.is-select[data-open] {
+    /* The native :open state of the select, so it also ends when the same option is chosen again. */
+    .work.is-select:has(select:open) {
         background: #e8f2fc;
         color: #14508f;
         font-weight: 700;
     }
 
+    /* The select fills the whole pill, so a click anywhere on it opens the list.
+       Right padding: 28px gap, 24px chevron, 12px edge. */
     select.work-title {
         flex: 1 1 auto;
         box-sizing: border-box;
-        max-width: 40ch;
+        height: 100%;
+        max-width: calc(40ch + 76px);
         margin: 0;
-        padding: 0;
+        padding: 11px 64px 11px 12px;
         border: 0;
         border-radius: 0;
         background: transparent;
@@ -136,6 +139,80 @@ template.innerHTML = `
         font: inherit;
         color: inherit;
         cursor: inherit;
+    }
+
+    /* The opened list ("geöffnet" state of the design): a white card with 40px items.
+       Browsers without customizable selects keep their native list. */
+    @supports (appearance: base-select) {
+        select.work-title,
+        select.work-title::picker(select) {
+            appearance: base-select;
+        }
+
+        select.work-title::picker-icon {
+            display: none;
+        }
+
+        select.work-title::picker(select) {
+            box-sizing: border-box;
+            min-width: calc(anchor-size(width) + 12px);
+            margin: 4px 0 0 -6px;
+            padding: 12px 6px;
+            border: 0;
+            border-radius: 12px;
+            background: #ffffff;
+            box-shadow: 0 3px 5px rgba(0, 0, 0, 0.3);
+            font: inherit;
+            color: #161821;
+        }
+
+        select.work-title option {
+            display: grid;
+            align-content: center;
+            box-sizing: border-box;
+            height: 40px;
+            padding: 11px 12px;
+            border-radius: 10px;
+            background: #ffffff;
+            color: #161821;
+            font-weight: 400;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        select.work-title option + option {
+            margin-top: 4px;
+        }
+
+        /* Reserves the width of the bold text, so the list does not resize on hover. */
+        select.work-title option::before {
+            content: attr(data-label);
+            height: 0;
+            overflow: hidden;
+            font-weight: 700;
+            visibility: hidden;
+        }
+
+        select.work-title option::checkmark {
+            display: none;
+        }
+
+        /* Hovered or focused entries get a light background only. */
+        select.work-title option:hover,
+        select.work-title option:focus {
+            background: #f4f7fa;
+            outline: 0;
+        }
+
+        /* The marker stays on the selected entry, also while another one is hovered. It moves
+           when the selection changes. */
+        select.work-title option:checked,
+        select.work-title option:checked:hover,
+        select.work-title option:checked:focus {
+            background: #e8f2fc;
+            color: #14508f;
+            font-weight: 700;
+        }
     }
 
     .chevron {
@@ -152,6 +229,22 @@ template.innerHTML = `
         -webkit-mask-size: contain;
         mask-size: contain;
         pointer-events: none;
+    }
+
+    .work.is-select .chevron {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+    }
+
+    /* Two chevrons, because ::part() cannot react to :has(). The theme sets their images. */
+    .chevron-open,
+    .work.is-select:has(select:open) .chevron {
+        display: none;
+    }
+
+    .work.is-select:has(select:open) .chevron-open {
+        display: block;
     }
 
     .work:not(.is-select) .chevron {
@@ -228,6 +321,7 @@ template.innerHTML = `
         <div class="work" part="work-switch" hidden>
             <span class="work-title"></span>
             <span class="chevron" part="chevron" aria-hidden="true"></span>
+            <span class="chevron chevron-open" part="chevron-open" aria-hidden="true"></span>
         </div>
     </div>
     <form class="search" part="search" role="search">
@@ -266,7 +360,6 @@ export class EdiromTopbar extends HTMLElement {
             logoSlot: shadow.querySelector('slot[name="logo"]'),
             separator: shadow.querySelector('.separator'),
             work: shadow.querySelector('.work'),
-            chevron: shadow.querySelector('.chevron'),
             workSwitch: shadow.querySelector('.work-title'),
             search: shadow.querySelector('.search'),
             searchField: shadow.querySelector('.search-field'),
@@ -355,26 +448,8 @@ export class EdiromTopbar extends HTMLElement {
     #createWorkSelect() {
         const select = document.createElement('select');
         select.className = 'work-title';
-        select.addEventListener('change', () => {
-            this.#setWorkOpen(false);
-            this.#selectWork(select.value);
-        });
-        // A native select has no CSS hook for its open state, so it is tracked here.
-        select.addEventListener('pointerdown', () => {
-            this.#setWorkOpen(!this.#elements.work.hasAttribute('data-open'));
-        });
-        select.addEventListener('keydown', (event) => {
-            if (event.key === 'Escape') this.#setWorkOpen(false);
-            else if (event.altKey && event.key.startsWith('Arrow')) this.#setWorkOpen(true);
-        });
-        select.addEventListener('blur', () => this.#setWorkOpen(false));
+        select.addEventListener('change', () => this.#selectWork(select.value));
         return select;
-    }
-
-    #setWorkOpen(open) {
-        toggleAttribute(this.#elements.work, 'data-open', open);
-        // The open chevron is a part of its own: ::part() cannot match on an attribute.
-        this.#elements.chevron.part = open ? 'chevron chevron-open' : 'chevron';
     }
 
     #selectWork(workId) {
@@ -418,8 +493,6 @@ export class EdiromTopbar extends HTMLElement {
 
         work.hidden = choices.length === 0;
         work.classList.toggle('is-select', multiple);
-        if (!multiple) this.#setWorkOpen(false);
-
         const workSwitch = this.#workElement(multiple);
 
         if (multiple) {
@@ -429,6 +502,7 @@ export class EdiromTopbar extends HTMLElement {
                     const option = document.createElement('option');
                     option.value = work.id;
                     option.textContent = work.title;
+                    option.dataset.label = work.title;
                     return option;
                 }));
                 workSwitch.dataset.works = signature;
