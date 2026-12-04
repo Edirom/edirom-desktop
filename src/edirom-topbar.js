@@ -128,7 +128,7 @@ template.innerHTML = `
         flex: 1 1 auto;
         box-sizing: border-box;
         height: 100%;
-        max-width: calc(40ch + 76px);
+        max-width: 100%;
         margin: 0;
         padding: 11px 64px 11px 12px;
         border: 0;
@@ -155,8 +155,8 @@ template.innerHTML = `
 
         select.work-title::picker(select) {
             box-sizing: border-box;
-            min-width: calc(anchor-size(width) + 12px);
-            margin: 4px 0 0 -6px;
+            width: calc(anchor-size(width) + 12px);
+            margin: 16px 0 0 -6px;
             padding: 12px 6px;
             border: 0;
             border-radius: 12px;
@@ -167,30 +167,23 @@ template.innerHTML = `
         }
 
         select.work-title option {
-            display: grid;
-            align-content: center;
+            display: block;
             box-sizing: border-box;
             height: 40px;
             padding: 11px 12px;
+            overflow: hidden;
             border-radius: 10px;
             background: #ffffff;
             color: #161821;
             font-weight: 400;
+            line-height: 18px;
+            text-overflow: ellipsis;
             white-space: nowrap;
             cursor: pointer;
         }
 
         select.work-title option + option {
             margin-top: 4px;
-        }
-
-        /* Reserves the width of the bold text, so the list does not resize on hover. */
-        select.work-title option::before {
-            content: attr(data-label);
-            height: 0;
-            overflow: hidden;
-            font-weight: 700;
-            visibility: hidden;
         }
 
         select.work-title option::checkmark {
