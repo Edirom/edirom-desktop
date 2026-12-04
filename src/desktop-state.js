@@ -3,7 +3,7 @@ export const CONCORDANCE_NAVIGATOR_KIND = 'concordance-navigator';
 /** Attributes of `<edirom-desktop>` that are passed on to the bars unchanged. */
 export const FORWARDED_ATTRIBUTES = Object.freeze({
     topbar: Object.freeze(['works', 'active-work', 'labels', 'logo']),
-    taskbar: Object.freeze(['labels', 'lang', 'measures-visible', 'annotations-visible', 'show-clock', 'show-language-switch'])
+    taskbar: Object.freeze(['labels', 'lang', 'measures-visible', 'annotations-visible', 'show-clock', 'show-language-switch', 'languages'])
 });
 
 export function isKindVisible(windows, kind) {

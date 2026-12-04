@@ -1,7 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock } from '../src/taskbar-state.js';
+import {
+    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
+    DEFAULT_LANGUAGES, DEFAULT_LANGUAGE, normalizeLanguages, languageCode, languageMenuItems
+} from '../src/taskbar-state.js';
 import { TASKBAR_LABELS } from '../src/labels.js';
 import { WindowRegistry } from '../src/window-registry.js';
 
@@ -99,5 +102,49 @@ describe('formatClock', () => {
 
     it('falls back to the default locale for invalid languages', () => {
         assert.equal(typeof formatClock(date, 'not a locale!'), 'string');
+    });
+});
+
+describe('languageCode', () => {
+    it('reduces a language tag to its lower case primary subtag', () => {
+        assert.equal(languageCode('de'), 'de');
+        assert.equal(languageCode('EN-us'), 'en');
+        assert.equal(languageCode('fr_CH'), 'fr');
+    });
+
+    it('is empty without a language', () => {
+        assert.equal(languageCode(null), '');
+        assert.equal(languageCode(undefined), '');
+    });
+});
+
+describe('normalizeLanguages', () => {
+    it('keeps code and name, lower-cases the code and falls back to the code as name', () => {
+        assert.deepEqual(normalizeLanguages([{ code: 'DE', name: 'Deutsch' }, { code: 'es' }]), [
+            { code: 'de', name: 'Deutsch' },
+            { code: 'es', name: 'es' }
+        ]);
+    });
+
+    it('drops entries without a code', () => {
+        assert.deepEqual(normalizeLanguages([null, {}, { code: '' }, { name: 'x' }]), []);
+        assert.deepEqual(normalizeLanguages('nope'), []);
+    });
+});
+
+describe('languageMenuItems', () => {
+    it('offers German and English, with English as the default language', () => {
+        assert.deepEqual(DEFAULT_LANGUAGES.map((language) => language.code), ['de', 'en']);
+        assert.equal(DEFAULT_LANGUAGE, 'en');
+    });
+
+    it('marks the current language, also for a regional tag', () => {
+        const items = languageMenuItems(DEFAULT_LANGUAGES, 'EN-GB');
+        assert.deepEqual(items.filter((item) => item.checked).map((item) => item.id), ['en']);
+        assert.deepEqual(items[0], { id: 'de', label: 'Deutsch', badge: 'DE', lang: 'de', checked: false });
+    });
+
+    it('marks nothing for an unknown language', () => {
+        assert.equal(languageMenuItems(DEFAULT_LANGUAGES, 'es').some((item) => item.checked), false);
     });
 });

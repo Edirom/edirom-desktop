@@ -1,8 +1,11 @@
-import { THEME_TOKENS, mergeLabels, dispatch, toggleAttribute } from './shared.js';
+import { THEME_TOKENS, parseJson, mergeLabels, dispatch, toggleAttribute } from './shared.js';
 import { TASKBAR_LABELS } from './labels.js';
 import { PopupMenu, MENU_STYLES } from './menu.js';
 import { RovingFocus } from './roving-focus.js';
-import { taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock } from './taskbar-state.js';
+import {
+    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
+    DEFAULT_LANGUAGES, DEFAULT_LANGUAGE, normalizeLanguages, languageCode, languageMenuItems
+} from './taskbar-state.js';
 
 const CLOCK_INTERVAL_MS = 10000;
 
@@ -27,10 +30,20 @@ const CONCORDANCE_TOOLS = [
 ];
 
 // Right side, in the order of the design: language switch (hidden unless `show-language-switch`),
-// a separator, then about and help.
+// a separator, then about and help. The language switch is a dropdown button, written out in the
+// template: the code of the current language and a chevron, which open a menu of the languages.
 const LANGUAGE_TOOLS = [
-    { action: 'language-switch', icon: 'eo_language_switch', label: 'languageSwitch', shownBy: 'show-language-switch' }
+    { action: 'language-switch', label: 'languageSwitch', shownBy: 'show-language-switch' }
 ];
+
+const LANGUAGE_MENU_PARTS = Object.freeze({
+    menu: 'menu language-menu',
+    item: 'menu-item language-item',
+    itemChecked: 'language-item-checked',
+    badge: 'language-badge',
+    badgeChecked: 'language-badge-checked',
+    label: 'language-name'
+});
 
 const APP_TOOLS = [
     { action: 'about', label: 'about', mask: true, part: 'app-tool' },
@@ -101,6 +114,33 @@ template.innerHTML = `
 
     .tool[hidden] {
         display: none;
+    }
+
+    /* Language dropdown button: the code of the current language and a chevron. The theme gives it
+       its look (parts "language-button", "language-code" and "language-chevron"). */
+    .language-button {
+        gap: 4px;
+        line-height: normal;
+    }
+
+    .language-code {
+        font-weight: 700;
+    }
+
+    .language-chevron {
+        display: block;
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        background-color: currentColor;
+        /* The mask-image comes from the theme through the part "language-chevron". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
     }
 
     .layout-switcher,
@@ -252,7 +292,7 @@ template.innerHTML = `
     <span class="separator" part="taskbar-separator" aria-hidden="true"></span>
     <div class="windows" part="window-bar" role="toolbar"></div>
     <div class="end" part="end-side">
-        <div class="tools" part="tools-end" role="toolbar">${toolMarkup(LANGUAGE_TOOLS)}<span class="separator language-separator" part="taskbar-separator" aria-hidden="true" hidden></span><div class="app-tools" part="app-tools" role="group">${toolMarkup(APP_TOOLS)}</div></div>
+        <div class="tools" part="tools-end" role="toolbar"><button type="button" class="tool language-button" part="tool language-button" data-action="language-switch" aria-haspopup="menu" aria-expanded="false" hidden><span class="language-code" part="language-code"></span><span class="language-chevron" part="language-chevron" aria-hidden="true"></span></button><span class="separator language-separator" part="taskbar-separator" aria-hidden="true" hidden></span><div class="app-tools" part="app-tools" role="group">${toolMarkup(APP_TOOLS)}</div></div>
         <span class="separator clock-separator" part="taskbar-separator" aria-hidden="true" hidden></span>
         <time class="clock" part="clock" hidden></time>
     </div>
@@ -266,8 +306,7 @@ const SIMPLE_REQUESTS = {
     'sort-horizontal': ['sort-windows-request', { mode: 'horizontal' }],
     'concordance-navigator': ['concordance-navigator-toggle-request', null],
     'about': ['open-about-request', null],
-    'help': ['open-help-request', null],
-    'language-switch': ['language-switch-request', null]
+    'help': ['open-help-request', null]
 };
 
 const GLOBAL_TOGGLES = {
@@ -285,14 +324,16 @@ const GLOBAL_TOGGLES = {
 export class EdiromTaskbar extends HTMLElement {
     static observedAttributes = [
         'labels', 'lang', 'measures-visible', 'annotations-visible',
-        'concordance-navigator-open', 'show-clock', 'show-language-switch'
+        'concordance-navigator-open', 'show-clock', 'show-language-switch', 'languages'
     ];
 
     #labels = { ...TASKBAR_LABELS };
+    #languages = DEFAULT_LANGUAGES.map((language) => ({ ...language }));
     #windows = [];
     #buttons = new Map();
     #elements;
     #windowMenu;
+    #languageMenu;
     #toolsStartFocus;
     #toolsEndFocus;
     #windowBarFocus;
@@ -310,13 +351,25 @@ export class EdiromTaskbar extends HTMLElement {
             windowBar: shadow.querySelector('.windows'),
             clock: shadow.querySelector('.clock'),
             clockSeparator: shadow.querySelector('.clock-separator'),
-            languageSeparator: shadow.querySelector('.language-separator')
+            languageSeparator: shadow.querySelector('.language-separator'),
+            languageButton: shadow.querySelector('.language-button'),
+            languageCode: shadow.querySelector('.language-code')
         };
 
         this.#windowMenu = new PopupMenu({
             onSelect: (action, anchor) => this.#onWindowMenuSelect(action, anchor.dataset.id)
         });
         shadow.append(this.#windowMenu.element);
+
+        // The languages are radio items without a check mark: the theme marks the current one.
+        this.#languageMenu = new PopupMenu({
+            checkable: true,
+            showCheck: false,
+            parts: LANGUAGE_MENU_PARTS,
+            onSelect: (code) => this.#onLanguageMenuSelect(code),
+            onToggle: (open) => this.#elements.languageButton.setAttribute('aria-expanded', String(open))
+        });
+        shadow.append(this.#languageMenu.element);
 
         // One Tab stop per toolbar. Arrow keys move inside that toolbar.
         this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool');
@@ -326,6 +379,7 @@ export class EdiromTaskbar extends HTMLElement {
         shadow.querySelectorAll('.tool').forEach((tool) => {
             tool.addEventListener('click', () => this.#onToolClick(tool.dataset.action));
         });
+        this.#elements.languageButton.addEventListener('keydown', this.#onLanguageButtonKeyDown);
 
         this.#elements.windowBar.addEventListener('click', this.#onTaskClick);
         this.#elements.windowBar.addEventListener('contextmenu', this.#onTaskContextMenu);
@@ -341,6 +395,7 @@ export class EdiromTaskbar extends HTMLElement {
 
     disconnectedCallback() {
         this.#windowMenu.close();
+        this.#languageMenu.close();
         this.#stopClock();
     }
 
@@ -349,6 +404,10 @@ export class EdiromTaskbar extends HTMLElement {
 
         if (name === 'labels') {
             this.#labels = mergeLabels(TASKBAR_LABELS, newValue);
+        }
+        if (name === 'languages') {
+            const languages = normalizeLanguages(parseJson(newValue, null));
+            this.#languages = languages.length > 0 ? languages : DEFAULT_LANGUAGES.map((language) => ({ ...language }));
         }
         if (name === 'show-clock' || name === 'lang') {
             this.#updateClock();
@@ -385,7 +444,25 @@ export class EdiromTaskbar extends HTMLElement {
     get concordanceNavigatorOpen() { return this.hasAttribute('concordance-navigator-open'); }
     set concordanceNavigatorOpen(value) { toggleAttribute(this, 'concordance-navigator-open', value); }
 
+    /** The languages of the switch, `[{ code, name }]`. Without any the four of the design are offered. */
+    get languages() {
+        return this.#languages.map((language) => ({ ...language }));
+    }
+
+    set languages(value) {
+        this.setAttribute('languages', typeof value === 'string' ? value : JSON.stringify(value ?? []));
+    }
+
+    /** Code of the current language, lower case: the `lang` attribute, or the nearest `lang` above, else English. */
+    get #currentLanguage() {
+        return languageCode(this.getAttribute('lang') || this.closest('[lang]')?.lang) || DEFAULT_LANGUAGE;
+    }
+
     #onToolClick(action) {
+        if (action === 'language-switch') {
+            this.#languageMenu.toggle(this.#elements.languageButton, { placement: 'above' });
+            return;
+        }
         if (!(action in GLOBAL_TOGGLES) && !(action in SIMPLE_REQUESTS)) return;
 
         if (action in GLOBAL_TOGGLES) {
@@ -398,6 +475,20 @@ export class EdiromTaskbar extends HTMLElement {
 
         const [type, detail] = SIMPLE_REQUESTS[action];
         dispatch(this, type, detail ? { ...detail } : null);
+    }
+
+    #onLanguageButtonKeyDown = (event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+
+        event.preventDefault();
+        if (!this.#languageMenu.isOpen) this.#languageMenu.open(event.currentTarget, { placement: 'above' });
+    };
+
+    #onLanguageMenuSelect(code) {
+        const previousLang = this.#currentLanguage;
+        if (code === previousLang) return;
+
+        dispatch(this, 'language-change-request', { lang: code, previousLang });
     }
 
     #findWindow(id) {
@@ -479,6 +570,7 @@ export class EdiromTaskbar extends HTMLElement {
         const { bar, toolsStart, toolsEnd, windowBar, languageSeparator } = this.#elements;
         // The separator after the language switch only makes sense while the switch is shown.
         languageSeparator.hidden = !this.hasAttribute('show-language-switch');
+        this.#renderLanguages();
         bar.setAttribute('aria-label', labels.taskbar);
         toolsStart.setAttribute('aria-label', labels.windowTools);
         toolsEnd.setAttribute('aria-label', labels.appTools);
@@ -486,6 +578,23 @@ export class EdiromTaskbar extends HTMLElement {
         this.#toolsStartFocus.sync(null, focused);
         this.#toolsEndFocus.sync(null, focused);
         this.#renderWindows();
+    }
+
+    #renderLanguages() {
+        const { languageButton, languageCode: codeElement } = this.#elements;
+        const label = this.#labels.languageSwitch;
+        const current = this.#currentLanguage;
+        const code = current.toUpperCase();
+
+        // The visible code is part of the name, so voice control can say it.
+        codeElement.textContent = code;
+        const name = code ? `${label}: ${code}` : label;
+        languageButton.title = name;
+        languageButton.setAttribute('aria-label', name);
+
+        this.#languageMenu.setLabel(label);
+        this.#languageMenu.setItems(languageMenuItems(this.#languages, current));
+        if (!this.hasAttribute('show-language-switch')) this.#languageMenu.close();
     }
 
     #renderWindows() {

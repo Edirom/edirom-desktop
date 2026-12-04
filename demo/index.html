@@ -223,7 +223,7 @@
         const EVENTS = [
             'home-request', 'work-select', 'search-request',
             'sort-windows-request', 'toggle-measures-global', 'toggle-annotations-global',
-            'concordance-navigator-toggle-request', 'open-about-request', 'open-help-request', 'language-switch-request',
+            'concordance-navigator-toggle-request', 'open-about-request', 'open-help-request', 'language-change-request',
             'window-focus-request', 'window-minimize-request', 'window-restore-request',
             'window-maximize-request', 'window-close-request', 'active-window-change'
         ];
@@ -354,6 +354,8 @@
             if (desktop.concordanceNavigatorOpen) desktop.updateWindow('concordance', { hidden: true });
             else desktop.setActiveWindow('concordance');
         });
+        // The host decides what a language change does. The demo only shows the new code on the button.
+        on('language-change-request', ({ lang }) => { desktop.lang = lang; });
         desktop.addEventListener('desktop-resize', render);
 
         document.getElementById('add-window').addEventListener('click', () => addWindow());
