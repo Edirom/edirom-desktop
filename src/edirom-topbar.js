@@ -1,5 +1,6 @@
 import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch } from './shared.js';
 import { TOPBAR_LABELS } from './labels.js';
+import { Tooltip, TOOLTIP_STYLES } from './tooltip.js';
 
 const template = document.createElement('template');
 template.innerHTML = `
@@ -7,7 +8,7 @@ template.innerHTML = `
     :host {${THEME_TOKENS}
         display: block;
         font: var(--_ed-font);
-        color: var(--_ed-primary);
+        color: var(--_ed-text);
     }
 
     :host([hidden]) {
@@ -92,10 +93,156 @@ template.innerHTML = `
         white-space: nowrap;
     }
 
+    .work {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .work[hidden] {
+        display: none;
+    }
+
+    /* Several works: a 40px pill with the states of the design (default, hover, open). */
+    .work.is-select {
+        position: relative;
+        box-sizing: border-box;
+        height: 40px;
+        border-radius: 10px;
+        cursor: pointer;
+    }
+
+    .work.is-select:hover {
+        background: var(--edirom-hover-background, #f4f7fa);
+    }
+
+    /* The native :open state of the select, so it also ends when the same option is chosen again. */
+    .work.is-select:has(select:open) {
+        background: var(--edirom-selected-background, #e8f2fc);
+        color: var(--edirom-selected-color, #14508f);
+        font-weight: 700;
+    }
+
+    /* The select fills the whole pill, so a click anywhere on it opens the list.
+       Right padding: 28px gap, 24px chevron, 12px edge. */
     select.work-title {
-        max-width: 40ch;
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        height: 100%;
+        max-width: 100%;
+        margin: 0;
+        padding: 11px 64px 11px 12px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        appearance: none;
+        -webkit-appearance: none;
         font: inherit;
         color: inherit;
+        cursor: inherit;
+    }
+
+    /* The opened list ("geöffnet" state of the design): a white card with 40px items.
+       Browsers without customizable selects keep their native list. */
+    @supports (appearance: base-select) {
+        select.work-title,
+        select.work-title::picker(select) {
+            appearance: base-select;
+        }
+
+        select.work-title::picker-icon {
+            display: none;
+        }
+
+        select.work-title::picker(select) {
+            box-sizing: border-box;
+            width: calc(anchor-size(width) + 12px);
+            margin: 16px 0 0 -6px;
+            padding: 12px 6px;
+            border: 0;
+            border-radius: 12px;
+            background: var(--edirom-popup-background, #ffffff);
+            box-shadow: var(--edirom-popup-shadow, 0 3px 5px rgba(0, 0, 0, 0.3));
+            font: inherit;
+            color: var(--_ed-text);
+        }
+
+        select.work-title option {
+            display: block;
+            box-sizing: border-box;
+            height: 40px;
+            padding: 11px 12px;
+            overflow: hidden;
+            border-radius: var(--edirom-control-radius, 10px);
+            background: var(--edirom-popup-background, #ffffff);
+            color: var(--_ed-text);
+            font-weight: 400;
+            line-height: 18px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+
+        select.work-title option + option {
+            margin-top: 4px;
+        }
+
+        select.work-title option::checkmark {
+            display: none;
+        }
+
+        /* Hovered or focused entries get a light background only. */
+        select.work-title option:hover,
+        select.work-title option:focus {
+            background: var(--edirom-hover-background, #f4f7fa);
+            outline: 0;
+        }
+
+        /* The marker stays on the selected entry, also while another one is hovered. It moves
+           when the selection changes. */
+        select.work-title option:checked,
+        select.work-title option:checked:hover,
+        select.work-title option:checked:focus {
+            background: var(--edirom-selected-background, #e8f2fc);
+            color: var(--edirom-selected-color, #14508f);
+            font-weight: 700;
+        }
+    }
+
+    .chevron {
+        display: block;
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        background-color: var(--_ed-primary);
+        /* The mask-image comes from the theme through the parts "chevron" and "chevron-open". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
+    }
+
+    .work.is-select .chevron {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+    }
+
+    /* Two chevrons, because ::part() cannot react to :has(). The theme sets their images. */
+    .chevron-open,
+    .work.is-select:has(select:open) .chevron {
+        display: none;
+    }
+
+    .work.is-select:has(select:open) .chevron-open {
+        display: block;
+    }
+
+    .work:not(.is-select) .chevron {
+        display: none;
     }
 
     .search {
@@ -137,11 +284,27 @@ template.innerHTML = `
         box-shadow: 0 1px 1px rgba(8, 8, 8, 0.45) inset;
     }
 
+    .search-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        background-color: var(--edirom-icon-color, #ffffff);
+        /* The mask-image comes from the theme through the part "search-icon". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+    }
+
     .actions {
         display: flex;
         align-items: center;
         gap: 4px;
     }
+
+    ${TOOLTIP_STYLES}
 
 </style>
 <div class="bar" part="bar" role="banner">
@@ -150,12 +313,16 @@ template.innerHTML = `
             <slot name="logo"><edirom-icon name="home"></edirom-icon></slot>
         </button>
         <span class="home-label" part="home-label"></span>
-        <span class="separator" aria-hidden="true"></span>
-        <span class="work-title" part="work-switch" hidden></span>
+        <span class="separator" part="topbar-separator" aria-hidden="true"></span>
+        <div class="work" part="work-switch" hidden>
+            <span class="work-title"></span>
+            <span class="chevron" part="chevron" aria-hidden="true"></span>
+            <span class="chevron chevron-open" part="chevron-open" aria-hidden="true"></span>
+        </div>
     </div>
     <form class="search" part="search" role="search">
         <input type="search" class="search-field" part="search-field" autocomplete="off">
-        <button type="submit" class="search-button" part="search-button"><edirom-icon name="search" aria-hidden="true"></edirom-icon></button>
+        <button type="submit" class="search-button" part="search-button"><span class="search-icon" part="search-icon" aria-hidden="true"></span></button>
     </form>
     <div class="actions" part="actions"><slot name="actions"></slot></div>
 </div>
@@ -176,6 +343,7 @@ export class EdiromTopbar extends HTMLElement {
     #labels = { ...TOPBAR_LABELS };
     #works = [];
     #elements;
+    #tooltip;
 
     constructor() {
         super();
@@ -188,11 +356,18 @@ export class EdiromTopbar extends HTMLElement {
             homeLabel: shadow.querySelector('.home-label'),
             logoSlot: shadow.querySelector('slot[name="logo"]'),
             separator: shadow.querySelector('.separator'),
+            work: shadow.querySelector('.work'),
             workSwitch: shadow.querySelector('.work-title'),
             search: shadow.querySelector('.search'),
             searchField: shadow.querySelector('.search-field'),
             searchButton: shadow.querySelector('.search-button')
         };
+
+        // The bar is at the top of the page, so the tooltips prefer to open below their button.
+        this.#tooltip = new Tooltip({ placement: 'below' });
+        shadow.append(this.#tooltip.element);
+        this.#tooltip.attach(this.#elements.home);
+        this.#tooltip.attach(this.#elements.searchButton);
 
         this.#elements.home.addEventListener('click', () => dispatch(this, 'home-request'));
         this.#elements.search.addEventListener('submit', (event) => {
@@ -203,6 +378,10 @@ export class EdiromTopbar extends HTMLElement {
 
     connectedCallback() {
         this.#render();
+    }
+
+    disconnectedCallback() {
+        this.#tooltip.hide();
     }
 
     attributeChangedCallback(name, oldValue, newValue) {
@@ -270,14 +449,12 @@ export class EdiromTopbar extends HTMLElement {
     #createWorkTitle() {
         const title = document.createElement('span');
         title.className = 'work-title';
-        title.part = 'work-switch';
         return title;
     }
 
     #createWorkSelect() {
         const select = document.createElement('select');
         select.className = 'work-title';
-        select.part = 'work-switch';
         select.addEventListener('change', () => this.#selectWork(select.value));
         return select;
     }
@@ -296,11 +473,11 @@ export class EdiromTopbar extends HTMLElement {
 
     #render() {
         const labels = this.#labels;
-        const { bar, home, homeLabel, logoSlot, separator, searchField, searchButton } = this.#elements;
+        const { bar, home, homeLabel, logoSlot, separator, work, searchField, searchButton } = this.#elements;
 
         bar.setAttribute('aria-label', labels.topbar);
         home.setAttribute('aria-label', labels.home);
-        home.title = labels.home;
+        home.dataset.tooltip = labels.home;
         homeLabel.textContent = labels.homeLabel;
 
         const logo = this.getAttribute('logo');
@@ -321,8 +498,9 @@ export class EdiromTopbar extends HTMLElement {
 
         separator.hidden = choices.length === 0;
 
+        work.hidden = choices.length === 0;
+        work.classList.toggle('is-select', multiple);
         const workSwitch = this.#workElement(multiple);
-        workSwitch.hidden = choices.length === 0;
 
         if (multiple) {
             const signature = JSON.stringify(choices);
@@ -331,6 +509,7 @@ export class EdiromTopbar extends HTMLElement {
                     const option = document.createElement('option');
                     option.value = work.id;
                     option.textContent = work.title;
+                    option.dataset.label = work.title;
                     return option;
                 }));
                 workSwitch.dataset.works = signature;
@@ -343,8 +522,9 @@ export class EdiromTopbar extends HTMLElement {
 
         searchField.placeholder = labels.searchField;
         searchField.setAttribute('aria-label', labels.searchField);
-        searchButton.title = labels.search;
+        searchButton.dataset.tooltip = labels.search;
         searchButton.setAttribute('aria-label', labels.search);
+        this.#tooltip.refresh();
     }
 }
 

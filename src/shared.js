@@ -1,5 +1,6 @@
 export const THEME_TOKENS = `
     --_ed-primary: var(--primary-color, #000000);
+    --_ed-text: var(--text-color, #000000);
     --_ed-secondary: var(--secondary-color, #cacaca);
     --_ed-bar-background: var(--edirom-desktop-bar-background, #cccccc);
     --_ed-muted: var(--edirom-desktop-muted-color, #666666);

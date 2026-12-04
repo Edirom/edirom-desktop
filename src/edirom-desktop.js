@@ -9,6 +9,7 @@ import './edirom-taskbar.js';
 const ORIGIN = Object.freeze({ x: 0, y: 0 });
 
 const SORT_ANNOUNCEMENTS = Object.freeze({
+    cascade: 'arrangedCascade',
     grid: 'arrangedGrid',
     vertical: 'arrangedVertical',
     horizontal: 'arrangedHorizontal'
@@ -100,13 +101,13 @@ template.innerHTML = `
         border: 0;
     }
 </style>
-<edirom-topbar part="topbar"><slot name="topbar-actions" slot="actions"></slot></edirom-topbar>
+<edirom-topbar part="topbar" exportparts="bar, home-button, home-label, topbar-separator, work-switch, chevron, chevron-open, search, search-field, search-button, search-icon, actions"><slot name="topbar-actions" slot="actions"></slot></edirom-topbar>
 <div class="surface" part="surface">
     <div class="wallpaper" part="wallpaper"></div>
     <div class="workspace" part="workspace" role="main"><slot name="workspace"></slot></div>
     <div class="navigator" part="navigator" hidden><slot name="navigator"></slot></div>
 </div>
-<edirom-taskbar part="taskbar"></edirom-taskbar>
+<edirom-taskbar part="taskbar" exportparts="bar:taskbar-bar, tools-start, layout-switcher, layout-tool, tool-icon, tool-icon-sort-cascade, tool-icon-sort-grid, tool-icon-sort-vertical, tool-icon-sort-horizontal, toggle-tools, toggle-tool, concordance-tool, tool-pressed, tool-icon-toggle-measures, tool-icon-toggle-annotations, tool-icon-concordance-navigator, taskbar-separator, end-side, tools-end, app-tools, app-tool, tool-icon-about, tool-icon-help, tool, language-button, language-code, language-chevron, language-menu, language-item, language-item-checked, language-badge, language-badge-checked, language-name, window-bar, task-button, task-button-active, task-icon, clock, menu, menu-item"></edirom-taskbar>
 <div class="visually-hidden" role="status" aria-live="polite"></div>
 `;
 
@@ -232,6 +233,13 @@ export class EdiromDesktop extends HTMLElement {
 
     get showClock() { return this.hasAttribute('show-clock'); }
     set showClock(value) { toggleAttribute(this, 'show-clock', value); }
+
+    get showLanguageSwitch() { return this.hasAttribute('show-language-switch'); }
+    set showLanguageSwitch(value) { toggleAttribute(this, 'show-language-switch', value); }
+
+    /** The languages offered by the language switch, `[{ code, name }]`. */
+    get languages() { return this.#elements.taskbar.languages; }
+    set languages(value) { this.setAttribute('languages', typeof value === 'string' ? value : JSON.stringify(value ?? [])); }
 
     /** True while a window of kind `concordance-navigator` is shown. */
     get concordanceNavigatorOpen() {

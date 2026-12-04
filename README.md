@@ -31,7 +31,7 @@ npm test                          # unit tests
 python3 -m http.server 8090       # then open http://localhost:8090/demo/
 ```
 
-The demo loads `<edirom-icon>` from jsDelivr, pinned to the commit used by Edirom-Online-Frontend, and plays the host role for an `<edirom-desktop>` with fake windows and a fake navigator. Every event and the latest `desktop-resize` metrics are shown in a side panel.
+The demo loads `<edirom-icon>` from jsDelivr, pinned to the commit used by Edirom-Online-Frontend. The bar icons are CSS masks that need the app's theme; the demo does not load it, so it shows them as `<edirom-icon>` ligatures instead (the icons the app used before). It plays the host role for an `<edirom-desktop>` with fake windows and a fake navigator. Every event and the latest `desktop-resize` metrics are shown in a side panel.
 
 ## `<edirom-desktop>`
 
@@ -44,14 +44,15 @@ Window content is never moved into the shadow DOM. Windows live in the light-DOM
 | `wallpaper` | `wallpaper` | Image URL drawn over the background. Tiled unless `wallpaper-stretch` is set. Without it the default gradient of the Edirom theme shows. |
 | `wallpaper-stretch` | `wallpaperStretch` | Stretches the wallpaper to the surface. |
 | `labels` | `labels` | JSON object with labels for the desktop and both bars; each one picks its [keys](#labels). |
-| `lang` | `lang` | Language of the clock. Falls back to the nearest `lang` of an ancestor when the desktop is connected. |
+| `lang` | `lang` | Language of the clock and the current language of the language switch. Falls back to the nearest `lang` of an ancestor when the desktop is connected. |
 | `works` | `works` | Passed to the top bar. |
 | `active-work` | `activeWork` | Passed to the top bar; updated when the user picks a work. |
 | `logo` | | Passed to the top bar. |
 | `measures-visible` | `measuresVisible` | Passed to the task bar; updated when the toggle is clicked. |
 | `annotations-visible` | `annotationsVisible` | Passed to the task bar; updated when the toggle is clicked. |
 | `show-clock` | `showClock` | Passed to the task bar. |
-| `show-language-switch` | | Passed to the task bar. |
+| `show-language-switch` | `showLanguageSwitch` | Passed to the task bar. |
+| `languages` | `languages` | Passed to the task bar. |
 | | `concordanceNavigatorOpen` | Read only. True while a window with `kind: "concordance-navigator"` is shown. |
 
 | Slot | Description |
@@ -80,10 +81,10 @@ Layout methods, identical to the ExtJS desktop:
 |---|---|
 | `getUsableSize()` | Workspace size minus the navigator width and a 10 px bottom margin. |
 | `getSizeAndPosition(maxWidth, maxHeight)` | Default rect for a new window, cascaded away from the shown windows. |
-| `getLayout(mode, count)` | `count` tiling rects for `grid`, `vertical` or `horizontal`. |
+| `getLayout(mode, count)` | `count` rects for `cascade`, `grid`, `vertical` or `horizontal`. |
 | `getTopBarHeight()`, `getTaskBarHeight()` | Bar heights in pixels. |
 | `focusSearch()` | Moves focus to the search field. |
-| `announce(message)` | Writes `message` to a visually hidden polite live region (`role="status"`) on the next frame, so the same text is announced again. Arranging windows announces `arrangedGrid`, `arrangedVertical` or `arrangedHorizontal`. Closing more than one window announces `windowsClosed`, with `{count}` replaced by how many close. |
+| `announce(message)` | Writes `message` to a visually hidden polite live region (`role="status"`) on the next frame, so the same text is announced again. Arranging windows announces `arrangedCascade`, `arrangedGrid`, `arrangedVertical` or `arrangedHorizontal`. Closing more than one window announces `windowsClosed`, with `{count}` replaced by how many close. |
 
 All events of both bars bubble through the desktop unchanged, with two additions to the details:
 
@@ -131,18 +132,19 @@ Window arrangement and global toggles on the left, one button per window in the 
 | `annotations-visible` | `annotationsVisible` | Pressed state of the annotations toggle. |
 | `concordance-navigator-open` | `concordanceNavigatorOpen` | Pressed state of the concordance navigator button. Not changed by the bar itself. |
 | `show-clock` | | Shows the clock, formatted for the nearest `lang`. |
-| `show-language-switch` | | Shows the language switch button (hidden by default, as in Edirom Online today). |
+| `show-language-switch` | | Shows the language switch (hidden by default, as in Edirom Online today). It is a dropdown button with the code of the current language (from `lang`) and a chevron; it opens a menu of the languages above itself, the current one marked. |
+| `languages` | `languages` | JSON array `[{ code, name }]` of the languages in that menu, e.g. `[{ "code": "de", "name": "Deutsch" }]`. Defaults to German and English. Without a `lang`, English is the current language. |
 | `labels` | `labels` | JSON object overriding the [task bar labels](#labels). |
 | | `windows` | Task buttons, as returned by `WindowRegistry#getTaskbarItems()`: `[{ id, title, icon, active, hidden, minimized, maximized }]`. `icon` is an `<edirom-icon>` name. |
 
 | Event | Detail | When |
 |---|---|---|
-| `sort-windows-request` | `{ mode }` with `grid`, `vertical` or `horizontal` | A sort button was clicked. `<edirom-desktop>` will add the target rects. |
+| `sort-windows-request` | `{ mode }` with `cascade`, `grid`, `vertical` or `horizontal` | A sort button was clicked. `cascade` is the standard stacked view: the windows are placed like new windows, each one 20/15 px right of and below the previous one. `<edirom-desktop>` will add the target rects. |
 | `toggle-measures-global` | `{ visible }` | The measure numbers toggle was clicked. The attribute is already updated. |
 | `toggle-annotations-global` | `{ visible }` | The annotations toggle was clicked. The attribute is already updated. |
 | `concordance-navigator-toggle-request` | `null` | The concordance navigator button was clicked. |
 | `open-about-request`, `open-help-request` | `null` | About or help was clicked. |
-| `language-switch-request` | `null` | The language switch was clicked. |
+| `language-change-request` | `{ lang, previousLang }` | A language other than the current one was picked in the language switch. `lang` is its code. The bar does not change `lang` itself. |
 | `window-focus-request` | `{ id }` | Task button of a hidden, minimized or inactive window: show it and bring it to the front. |
 | `window-minimize-request` | `{ id }` | Task button of the active window, or "Minimize" in the window menu. |
 | `window-restore-request` | `{ id }` | "Restore" in the window menu. |
@@ -159,15 +161,17 @@ English defaults; pass translations through the `labels` attribute or property. 
 |---|---|
 | `<edirom-desktop>` | `workspace` |
 | `<edirom-topbar>` | `topbar`, `home`, `homeLabel`, `workSwitch`, `searchField`, `search` |
-| `<edirom-taskbar>` | `taskbar`, `windowTools`, `appTools`, `sortGrid`, `sortVertical`, `sortHorizontal`, `showMeasures`, `showAnnotations`, `concordanceNav`, `windowBar`, `about`, `help`, `languageSwitch`, `windowMenu`, `restore`, `minimize`, `maximize`, `close`, `closeOther`, `closeAll`, `stateMinimized`, `stateHidden`, `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal`, `windowsClosed` |
+| `<edirom-taskbar>` | `taskbar`, `windowTools`, `appTools`, `sortCascade`, `sortGrid`, `sortVertical`, `sortHorizontal`, `showMeasures`, `showAnnotations`, `concordanceNav`, `windowBar`, `about`, `help`, `languageSwitch`, `windowMenu`, `restore`, `minimize`, `maximize`, `close`, `closeOther`, `closeAll`, `stateMinimized`, `stateHidden`, `arrangedCascade`, `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal`, `windowsClosed` |
 
-`workspace` names the main landmark. `topbar`, `taskbar`, `windowTools`, `appTools` and `windowBar` name the banner, the task bar region and its toolbars. `stateMinimized` and `stateHidden` are added to a task button's accessible name. `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal` and `windowsClosed` are the live announcements; `windowsClosed` may contain `{count}`.
+`workspace` names the main landmark. `topbar`, `taskbar`, `windowTools`, `appTools` and `windowBar` name the banner, the task bar region and its toolbars. `stateMinimized` and `stateHidden` are added to a task button's accessible name. `arrangedCascade`, `arrangedGrid`, `arrangedVertical`, `arrangedHorizontal` and `windowsClosed` are the live announcements; `windowsClosed` may contain `{count}`.
 
 ## Styling
 
 | Custom property | Default | Description |
 |---|---|---|
-| `--primary-color` | `#000000` | Text and focus outlines. |
+| `--primary-color` | `#000000` | Focus outlines. |
+| `--text-color` | `#000000` | Text of both bars, e.g. the window titles on the task buttons. |
+| `--icon-color` | text color | Icon color (applied by `<edirom-icon>`). |
 | `--secondary-color` | `#cacaca` | Hover background in menus (also used by `<edirom-icon>`). |
 | `--edirom-desktop-bar-background` | `#cccccc` | Base color of both bars. |
 | `--edirom-desktop-muted-color` | `#666666` | Home label, clock. |
@@ -175,12 +179,25 @@ English defaults; pass translations through the `labels` attribute or property. 
 | `--edirom-desktop-background` | gradient from `#586e75` to `#839496` | Background of the desktop surface, below the wallpaper. |
 | `--edirom-topbar-height` | `41px` | |
 | `--edirom-topbar-search-width` | `180px` | |
-| `--edirom-taskbar-height` | `42px` | |
+| `--edirom-taskbar-height` | `42px` | Height of the task bar card. |
+| `--edirom-taskbar-font` | font of the bars | Font of the task bar only. |
 | `--edirom-taskbar-button-width` | `140px` | |
+| `--edirom-tooltip-background` | `--text-color` | Bubble and arrow of the tooltips of the bar buttons. |
+| `--edirom-tooltip-color` | `#ffffff` | Text of the tooltips. |
+| `--edirom-tooltip-radius` | `10px` | Corner radius of the tooltips. |
+| `--edirom-tooltip-font` | `700 14px/1.2 helvetica, arial, verdana, sans-serif` | Font of the tooltips. |
+| `--edirom-hover-background` | `#f4f7fa` | Hovered or focused entry of the work select list. |
+| `--edirom-selected-background` | `#e8f2fc` | Selected entry and open state of the work select. |
+| `--edirom-selected-color` | `#14508f` | Text color of the selected entry. |
+| `--edirom-popup-background` | `#ffffff` | Background of the work select list and its entries. |
+| `--edirom-popup-shadow` | `0 3px 5px rgba(0, 0, 0, 0.3)` | Shadow of the work select list. |
+| `--edirom-control-radius` | `10px` | Corner radius of the entries of the work select list. |
 
 Parts of `<edirom-desktop>`: `topbar`, `surface`, `wallpaper`, `workspace`, `navigator`, `taskbar`. The surface is its own stacking context, so window z-indices never cover the bars or their menus.
 
-Parts of the bars: `bar`, `home-button`, `home-label`, `work-switch`, `search`, `search-field`, `search-button`, `actions`, `tools-start`, `tools-end`, `tool`, `window-bar`, `task-button`, `clock`, `menu`, `menu-item`. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`.
+The buttons of the task bar and the home and search buttons of the top bar show a tooltip with their text (from `data-tooltip`) instead of the native `title` popup, which cannot be styled. Its look comes from the tooltip properties above.
+
+Parts of the bars: `bar`, `home-button`, `home-label`, `topbar-separator`, `work-switch`, `chevron`, `chevron-open`, `search`, `search-field`, `search-button`, `search-icon`, `actions`, `taskbar-bar`, `tools-start`, `layout-switcher`, `layout-tool`, `tool-icon`, `tool-icon-sort-cascade`, `tool-icon-sort-grid`, `tool-icon-sort-vertical`, `tool-icon-sort-horizontal`, `toggle-tools`, `toggle-tool`, `concordance-tool`, `tool-pressed`, `tool-icon-toggle-measures`, `tool-icon-toggle-annotations`, `tool-icon-concordance-navigator`, `taskbar-separator`, `end-side`, `tools-end`, `app-tools`, `app-tool`, `tool-icon-about`, `tool-icon-help`, `tool`, `language-button`, `language-code`, `language-chevron`, `language-menu`, `language-item`, `language-item-checked`, `language-badge`, `language-badge-checked`, `language-name`, `window-bar`, `task-button`, `task-button-active`, `task-icon`, `clock`, `menu`, `menu-item`. A task button has the part `task-button`, plus `task-button-active` while its window is the active one; `task-icon` is the window icon before the title; a window registered without an icon has none. The four buttons of the layout switcher (`layout-switcher`) have the parts `tool` and `layout-tool`; their icons are masks (`tool-icon` plus `tool-icon-<action>`) whose `mask-image` the host sets. The first button (`sort-cascade`) returns the windows to the standard stacked view. The two toggles sit in `toggle-tools` (parts `tool` and `toggle-tool`), the concordance navigator button has the parts `tool` and `concordance-tool`; the two toggles have mask icons and get the extra part `tool-pressed` while they are pressed (`::part()` cannot match `aria-pressed`). The concordance navigator button is always a blue tile with the white glyph `ic-Concordance-white.svg`, drawn as an image instead of a mask; it has no pressed look of its own, as in the design. `topbar-separator` is the divider between the home label and the work select. `taskbar-separator` is the divider between the left tools and the window bar, and also the one after the language switch (only shown with `show-language-switch`) and the one before the clock (only shown with `show-clock`). The right side (`end-side`) holds the toolbar `tools-end` (language switch, separator, then `app-tools` with the `app-tool` buttons about and help, whose mask icons are `tool-icon-about` and `tool-icon-help`) and the clock. The `bar` of the task bar is exported as `taskbar-bar`, so it does not share a part name with the top bar. The language switch is a `tool` with the part `language-button`, holding `language-code` (the code of the current language) and `language-chevron` (a mask). Its menu has the parts `menu` and `language-menu`; each language is a `menu-item` and `language-item` with a `language-badge` (the code) and a `language-name`, and the current one gets the extra parts `language-item-checked` and `language-badge-checked` (`::part()` cannot match `aria-checked`). The space between the items comes from `--edirom-desktop-menu-item-gap`. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`. `chevron` (and `chevron-open`, shown instead of it while the work select is open) and `search-icon` are masks (and in browsers with customizable selects, `appearance: base-select`, the list of the work select is styled like the design's menu; other browsers show their native list): the host sets their `mask-image`, the icon takes its color from the component.
 
 ## Layout (`src/layout.js`)
 
@@ -190,8 +207,8 @@ Pure functions. Rects are `{ x, y, width, height }` in pixels.
 |---|---|
 | `getUsableSize(surface, { navigatorWidth = 0, bottomMargin = 10 })` | Area available for windows. |
 | `getSizeAndPosition(usableSize, occupied, { maxWidth, maxHeight })` | Default rect for a new window: two thirds of the usable width, cascaded 20/15 px away from each occupied top-left corner. Minimum 300 px before cascading. |
-| `getLayout(mode, count, usableSize, origin)` | Tiling rects for `mode` = `"grid"`, `"vertical"` or `"horizontal"`. Each cell has a 3 px horizontal and 2 px vertical margin. |
-| `gridLayout`, `verticalLayout`, `horizontalLayout` | The individual tiling modes. |
+| `getLayout(mode, count, usableSize, origin)` | Rects for `mode` = `"cascade"`, `"grid"`, `"vertical"` or `"horizontal"`. Each tiling cell has a 3 px horizontal and 2 px vertical margin. |
+| `cascadeLayout`, `gridLayout`, `verticalLayout`, `horizontalLayout` | The individual modes. `cascadeLayout` is the standard stacked view: it places `count` windows with `getSizeAndPosition`, one after the other, never smaller than 300 px. |
 | `gridDimensions(count)` | `{ columns, rows }` of the grid. Prime counts are rounded up (3 windows give a 2x2 grid). |
 
 The results are identical to the ExtJS implementation; `test/legacy-ext.js` keeps a reference copy for the parity tests.

@@ -54,6 +54,43 @@ export function normalizeWindows(windows) {
         }));
 }
 
+/** The languages offered by the language switch unless the host sets its own. */
+export const DEFAULT_LANGUAGES = Object.freeze([
+    Object.freeze({ code: 'de', name: 'Deutsch' }),
+    Object.freeze({ code: 'en', name: 'English' })
+]);
+
+/** The language that counts as current when the desktop has no `lang`. Same as the application's default. */
+export const DEFAULT_LANGUAGE = 'en';
+
+/** `[{ code, name }]` from an array. Entries without a code are dropped, the name falls back to the code. */
+export function normalizeLanguages(languages) {
+    if (!Array.isArray(languages)) return [];
+    return languages
+        .filter((language) => language && language.code !== undefined && language.code !== null && language.code !== '')
+        .map((language) => {
+            const code = String(language.code).toLowerCase();
+            return { code, name: language.name ? String(language.name) : code };
+        });
+}
+
+/** Primary subtag of a language tag, lower case: `de-AT` gives `de`. Empty for no language. */
+export function languageCode(lang) {
+    return String(lang ?? '').trim().split(/[-_]/)[0].toLowerCase();
+}
+
+/** Menu items of the language switch; the current language is the checked one. */
+export function languageMenuItems(languages, currentLang) {
+    const current = languageCode(currentLang);
+    return languages.map((language) => ({
+        id: language.code,
+        label: language.name,
+        badge: language.code.toUpperCase(),
+        lang: language.code,
+        checked: language.code === current
+    }));
+}
+
 export function formatClock(date, lang) {
     try {
         return new Intl.DateTimeFormat(lang || undefined, { hour: 'numeric', minute: '2-digit' }).format(date);

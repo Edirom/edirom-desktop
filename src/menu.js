@@ -60,6 +60,16 @@ export const MENU_STYLES = `
         visibility: visible;
     }
 
+    /* Space between the items. The theme sets it per menu through this property. */
+    .menu-item + .menu-item {
+        margin-top: var(--edirom-desktop-menu-item-gap, 0px);
+    }
+
+    .menu-badge {
+        flex: 0 0 auto;
+        font-weight: 700;
+    }
+
     .menu-separator {
         height: 1px;
         margin: 4px 0;
@@ -75,23 +85,38 @@ export const MENU_STYLES = `
 /**
  * A light-dismiss popup menu rendered inside a shadow root.
  *
- * Items: `{ id, label, disabled, checked }` or `{ separator: true }`. With
- * `checkable` the items are radio items and show a check mark.
+ * Items: `{ id, label, disabled, checked, badge, lang }` or `{ separator: true }`. With
+ * `checkable` the items are radio items and show a check mark, unless `showCheck` is off (the
+ * theme then marks the checked item through the part `parts.itemChecked`). `badge` is a short
+ * text before the label, `lang` the language of the label.
+ *
+ * `parts` renames the part tokens, so a menu can be themed on its own: `menu`, `item`,
+ * `itemChecked` (added to a checked item), `badge`, `badgeChecked` and `label`.
  */
 export class PopupMenu {
     #anchor = null;
     #items = [];
     #placement = 'below';
 
-    constructor({ label = '', checkable = false, emptyLabel = '', onSelect = () => {}, onToggle = () => {} } = {}) {
+    constructor({ label = '', checkable = false, showCheck = true, parts = {}, emptyLabel = '', onSelect = () => {}, onToggle = () => {} } = {}) {
         this.checkable = checkable;
+        this.showCheck = showCheck;
+        this.parts = {
+            menu: 'menu',
+            item: 'menu-item',
+            itemChecked: 'menu-item-checked',
+            badge: 'menu-badge',
+            badgeChecked: 'menu-badge-checked',
+            label: 'menu-label',
+            ...parts
+        };
         this.emptyLabel = emptyLabel;
         this.onSelect = onSelect;
         this.onToggle = onToggle;
 
         this.element = document.createElement('div');
         this.element.className = 'menu';
-        this.element.part = 'menu';
+        this.element.part = this.parts.menu;
         this.element.setAttribute('role', 'menu');
         this.element.tabIndex = -1;
         if (supportsPopover) this.element.popover = 'manual';
@@ -165,7 +190,7 @@ export class PopupMenu {
         if (this.#items.length === 0 && this.emptyLabel) {
             const empty = document.createElement('div');
             empty.className = 'menu-item menu-empty';
-            empty.part = 'menu-item';
+            empty.part = this.parts.item;
             empty.tabIndex = -1;
             empty.setAttribute('role', 'menuitem');
             empty.setAttribute('aria-disabled', 'true');
@@ -184,7 +209,7 @@ export class PopupMenu {
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'menu-item';
-            button.part = 'menu-item';
+            button.part = this.parts.item;
             button.tabIndex = -1;
             button.dataset.id = item.id;
             if (item.disabled) button.setAttribute('aria-disabled', 'true');
@@ -192,16 +217,34 @@ export class PopupMenu {
             if (this.checkable) {
                 button.setAttribute('role', 'menuitemradio');
                 button.setAttribute('aria-checked', String(Boolean(item.checked)));
-                const check = document.createElement('span');
-                check.className = 'menu-check';
-                check.setAttribute('aria-hidden', 'true');
-                check.textContent = '\u2713';
-                button.append(check);
+                // ::part() cannot match aria-checked, so the theme gets the state as a part token.
+                if (item.checked) button.part.add(this.parts.itemChecked);
+                if (this.showCheck) {
+                    const check = document.createElement('span');
+                    check.className = 'menu-check';
+                    check.setAttribute('aria-hidden', 'true');
+                    check.textContent = '\u2713';
+                    button.append(check);
+                }
             } else {
                 button.setAttribute('role', 'menuitem');
             }
 
+            if (item.badge) {
+                // The label names the item, the badge only repeats it in short.
+                const badge = document.createElement('span');
+                badge.className = 'menu-badge';
+                badge.part = this.parts.badge;
+                if (item.checked) badge.part.add(this.parts.badgeChecked);
+                badge.setAttribute('aria-hidden', 'true');
+                badge.textContent = item.badge;
+                button.append(badge);
+            }
+
             const label = document.createElement('span');
+            label.className = 'menu-label';
+            label.part = this.parts.label;
+            if (item.lang) label.lang = item.lang;
             label.textContent = item.label;
             button.append(label);
             return button;

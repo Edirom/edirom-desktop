@@ -1,32 +1,66 @@
-import { THEME_TOKENS, mergeLabels, dispatch, toggleAttribute } from './shared.js';
+import { THEME_TOKENS, parseJson, mergeLabels, dispatch, toggleAttribute } from './shared.js';
 import { TASKBAR_LABELS } from './labels.js';
 import { PopupMenu, MENU_STYLES } from './menu.js';
+import { Tooltip, TOOLTIP_STYLES } from './tooltip.js';
 import { RovingFocus } from './roving-focus.js';
-import { taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock } from './taskbar-state.js';
+import {
+    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
+    DEFAULT_LANGUAGES, DEFAULT_LANGUAGE, normalizeLanguages, languageCode, languageMenuItems
+} from './taskbar-state.js';
 
 const CLOCK_INTERVAL_MS = 10000;
 
-const TOOLS = [
-    { action: 'sort-grid', icon: 'eo_sort_grid', label: 'sortGrid' },
-    { action: 'sort-vertical', icon: 'eo_sort_vertical', label: 'sortVertical' },
-    { action: 'sort-horizontal', icon: 'eo_sort_horizontal', label: 'sortHorizontal' },
-    { separator: true },
-    { action: 'toggle-measures', icon: 'eo_toggle_measures', label: 'showMeasures', pressedBy: 'measures-visible' },
-    { action: 'toggle-annotations', icon: 'eo_toggle_annotations', label: 'showAnnotations', pressedBy: 'annotations-visible' },
-    { action: 'concordance-navigator', icon: 'eo_concordance_navigator', label: 'concordanceNav', pressedBy: 'concordance-navigator-open' }
+// The layout switcher. Its icons are masks (`mask`), whose images come from the theme through the
+// parts `tool-icon-<action>`. `sort-cascade` returns to the standard stacked view.
+const LAYOUT_TOOLS = [
+    { action: 'sort-cascade', label: 'sortCascade', mask: true, part: 'layout-tool' },
+    { action: 'sort-grid', label: 'sortGrid', mask: true, part: 'layout-tool' },
+    { action: 'sort-vertical', label: 'sortVertical', mask: true, part: 'layout-tool' },
+    { action: 'sort-horizontal', label: 'sortHorizontal', mask: true, part: 'layout-tool' }
 ];
 
-const END_TOOLS = [
-    { action: 'about', icon: 'eo_about', label: 'about' },
-    { action: 'help', icon: 'eo_help', label: 'help' },
-    { action: 'language-switch', icon: 'eo_language_switch', label: 'languageSwitch', shownBy: 'show-language-switch' }
+// The two global toggles, grouped, and the concordance navigator button. Pressed state is exposed
+// to the theme as the extra part token `tool-pressed`.
+const TOGGLE_TOOLS = [
+    { action: 'toggle-measures', label: 'showMeasures', pressedBy: 'measures-visible', mask: true, part: 'toggle-tool' },
+    { action: 'toggle-annotations', label: 'showAnnotations', pressedBy: 'annotations-visible', mask: true, part: 'toggle-tool' }
+];
+
+const CONCORDANCE_TOOLS = [
+    { action: 'concordance-navigator', label: 'concordanceNav', pressedBy: 'concordance-navigator-open', mask: true, part: 'concordance-tool' }
+];
+
+// Right side, in the order of the design: language switch (hidden unless `show-language-switch`),
+// a separator, then about and help. The language switch is a dropdown button, written out in the
+// template: the code of the current language and a chevron, which open a menu of the languages.
+const LANGUAGE_TOOLS = [
+    { action: 'language-switch', label: 'languageSwitch', shownBy: 'show-language-switch' }
+];
+
+const LANGUAGE_MENU_PARTS = Object.freeze({
+    menu: 'menu language-menu',
+    item: 'menu-item language-item',
+    itemChecked: 'language-item-checked',
+    badge: 'language-badge',
+    badgeChecked: 'language-badge-checked',
+    label: 'language-name'
+});
+
+const APP_TOOLS = [
+    { action: 'about', label: 'about', mask: true, part: 'app-tool' },
+    { action: 'help', label: 'help', mask: true, part: 'app-tool' }
 ];
 
 function toolMarkup(tools) {
-    return tools.map((tool) => tool.separator
-        ? '<span class="separator" aria-hidden="true"></span>'
-        : `<button type="button" class="tool" part="tool" data-action="${tool.action}"${tool.pressedBy ? ' aria-pressed="false"' : ''}><edirom-icon name="${tool.icon}" aria-hidden="true"></edirom-icon></button>`
-    ).join('');
+    return tools.map((tool) => {
+        if (tool.separator) return '<span class="separator" aria-hidden="true"></span>';
+
+        const icon = tool.mask
+            ? `<span class="tool-icon" part="tool-icon tool-icon-${tool.action}" aria-hidden="true"></span>`
+            : `<edirom-icon name="${tool.icon}" aria-hidden="true"></edirom-icon>`;
+        const part = tool.part ? `tool ${tool.part}` : 'tool';
+        return `<button type="button" class="tool" part="${part}" data-action="${tool.action}"${tool.pressedBy ? ' aria-pressed="false"' : ''}${tool.disabled ? ' disabled' : ''}>${icon}</button>`;
+    }).join('');
 }
 
 const template = document.createElement('template');
@@ -34,8 +68,8 @@ template.innerHTML = `
 <style>
     :host {${THEME_TOKENS}
         display: block;
-        font: var(--_ed-font);
-        color: var(--_ed-primary);
+        font: var(--edirom-taskbar-font, var(--_ed-font));
+        color: var(--_ed-text);
     }
 
     :host([hidden]) {
@@ -83,6 +117,59 @@ template.innerHTML = `
         display: none;
     }
 
+    /* Language dropdown button: the code of the current language and a chevron. The theme gives it
+       its look (parts "language-button", "language-code" and "language-chevron"). */
+    .language-button {
+        gap: 4px;
+        line-height: normal;
+    }
+
+    .language-code {
+        font-weight: 700;
+    }
+
+    .language-chevron {
+        display: block;
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        background-color: currentColor;
+        /* The mask-image comes from the theme through the part "language-chevron". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
+    }
+
+    .layout-switcher,
+    .toggle-tools {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 2px;
+    }
+
+    /* A mask icon takes its image from the theme (parts "tool-icon-<action>"). */
+    .tool-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        background-color: var(--edirom-icon-color, var(--icon-color, currentColor));
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+    }
+
+    .tool:disabled {
+        cursor: default;
+    }
+
     .tool[aria-pressed="true"] {
         background-color: color-mix(in oklch, var(--_ed-secondary) 88%, black);
         box-shadow: 0 1px 1px rgba(8, 8, 8, 0.5) inset;
@@ -104,6 +191,24 @@ template.innerHTML = `
         width: 1px;
         margin: 4px 6px;
         background: #8c8c8c;
+    }
+
+    .separator[hidden] {
+        display: none;
+    }
+
+    .end {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .app-tools {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        gap: 2px;
     }
 
     .windows {
@@ -182,24 +287,28 @@ template.innerHTML = `
     }
 
     ${MENU_STYLES}
+    ${TOOLTIP_STYLES}
 </style>
 <div class="bar" part="bar" role="region">
-    <div class="tools" part="tools-start" role="toolbar">${toolMarkup(TOOLS)}</div>
-    <span class="separator" aria-hidden="true"></span>
+    <div class="tools" part="tools-start" role="toolbar"><div class="layout-switcher" part="layout-switcher" role="group">${toolMarkup(LAYOUT_TOOLS)}</div><div class="toggle-tools" part="toggle-tools" role="group">${toolMarkup(TOGGLE_TOOLS)}</div>${toolMarkup(CONCORDANCE_TOOLS)}</div>
+    <span class="separator" part="taskbar-separator" aria-hidden="true"></span>
     <div class="windows" part="window-bar" role="toolbar"></div>
-    <div class="tools" part="tools-end" role="toolbar">${toolMarkup(END_TOOLS)}</div>
-    <time class="clock" part="clock" hidden></time>
+    <div class="end" part="end-side">
+        <div class="tools" part="tools-end" role="toolbar"><button type="button" class="tool language-button" part="tool language-button" data-action="language-switch" aria-haspopup="menu" aria-expanded="false" hidden><span class="language-code" part="language-code"></span><span class="language-chevron" part="language-chevron" aria-hidden="true"></span></button><span class="separator language-separator" part="taskbar-separator" aria-hidden="true" hidden></span><div class="app-tools" part="app-tools" role="group">${toolMarkup(APP_TOOLS)}</div></div>
+        <span class="separator clock-separator" part="taskbar-separator" aria-hidden="true" hidden></span>
+        <time class="clock" part="clock" hidden></time>
+    </div>
 </div>
 `;
 
 const SIMPLE_REQUESTS = {
+    'sort-cascade': ['sort-windows-request', { mode: 'cascade' }],
     'sort-grid': ['sort-windows-request', { mode: 'grid' }],
     'sort-vertical': ['sort-windows-request', { mode: 'vertical' }],
     'sort-horizontal': ['sort-windows-request', { mode: 'horizontal' }],
     'concordance-navigator': ['concordance-navigator-toggle-request', null],
     'about': ['open-about-request', null],
-    'help': ['open-help-request', null],
-    'language-switch': ['language-switch-request', null]
+    'help': ['open-help-request', null]
 };
 
 const GLOBAL_TOGGLES = {
@@ -217,14 +326,17 @@ const GLOBAL_TOGGLES = {
 export class EdiromTaskbar extends HTMLElement {
     static observedAttributes = [
         'labels', 'lang', 'measures-visible', 'annotations-visible',
-        'concordance-navigator-open', 'show-clock', 'show-language-switch'
+        'concordance-navigator-open', 'show-clock', 'show-language-switch', 'languages'
     ];
 
     #labels = { ...TASKBAR_LABELS };
+    #languages = DEFAULT_LANGUAGES.map((language) => ({ ...language }));
     #windows = [];
     #buttons = new Map();
     #elements;
     #windowMenu;
+    #languageMenu;
+    #tooltip;
     #toolsStartFocus;
     #toolsEndFocus;
     #windowBarFocus;
@@ -240,13 +352,30 @@ export class EdiromTaskbar extends HTMLElement {
             toolsStart: shadow.querySelector('[part="tools-start"]'),
             toolsEnd: shadow.querySelector('[part="tools-end"]'),
             windowBar: shadow.querySelector('.windows'),
-            clock: shadow.querySelector('.clock')
+            clock: shadow.querySelector('.clock'),
+            clockSeparator: shadow.querySelector('.clock-separator'),
+            languageSeparator: shadow.querySelector('.language-separator'),
+            languageButton: shadow.querySelector('.language-button'),
+            languageCode: shadow.querySelector('.language-code')
         };
 
         this.#windowMenu = new PopupMenu({
             onSelect: (action, anchor) => this.#onWindowMenuSelect(action, anchor.dataset.id)
         });
         shadow.append(this.#windowMenu.element);
+
+        // The languages are radio items without a check mark: the theme marks the current one.
+        this.#languageMenu = new PopupMenu({
+            checkable: true,
+            showCheck: false,
+            parts: LANGUAGE_MENU_PARTS,
+            onSelect: (code) => this.#onLanguageMenuSelect(code),
+            onToggle: (open) => this.#elements.languageButton.setAttribute('aria-expanded', String(open))
+        });
+        shadow.append(this.#languageMenu.element);
+
+        this.#tooltip = new Tooltip();
+        shadow.append(this.#tooltip.element);
 
         // One Tab stop per toolbar. Arrow keys move inside that toolbar.
         this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool');
@@ -255,7 +384,9 @@ export class EdiromTaskbar extends HTMLElement {
 
         shadow.querySelectorAll('.tool').forEach((tool) => {
             tool.addEventListener('click', () => this.#onToolClick(tool.dataset.action));
+            this.#tooltip.attach(tool);
         });
+        this.#elements.languageButton.addEventListener('keydown', this.#onLanguageButtonKeyDown);
 
         this.#elements.windowBar.addEventListener('click', this.#onTaskClick);
         this.#elements.windowBar.addEventListener('contextmenu', this.#onTaskContextMenu);
@@ -271,6 +402,8 @@ export class EdiromTaskbar extends HTMLElement {
 
     disconnectedCallback() {
         this.#windowMenu.close();
+        this.#languageMenu.close();
+        this.#tooltip.hide();
         this.#stopClock();
     }
 
@@ -279,6 +412,10 @@ export class EdiromTaskbar extends HTMLElement {
 
         if (name === 'labels') {
             this.#labels = mergeLabels(TASKBAR_LABELS, newValue);
+        }
+        if (name === 'languages') {
+            const languages = normalizeLanguages(parseJson(newValue, null));
+            this.#languages = languages.length > 0 ? languages : DEFAULT_LANGUAGES.map((language) => ({ ...language }));
         }
         if (name === 'show-clock' || name === 'lang') {
             this.#updateClock();
@@ -315,7 +452,27 @@ export class EdiromTaskbar extends HTMLElement {
     get concordanceNavigatorOpen() { return this.hasAttribute('concordance-navigator-open'); }
     set concordanceNavigatorOpen(value) { toggleAttribute(this, 'concordance-navigator-open', value); }
 
+    /** The languages of the switch, `[{ code, name }]`. Without any the four of the design are offered. */
+    get languages() {
+        return this.#languages.map((language) => ({ ...language }));
+    }
+
+    set languages(value) {
+        this.setAttribute('languages', typeof value === 'string' ? value : JSON.stringify(value ?? []));
+    }
+
+    /** Code of the current language, lower case: the `lang` attribute, or the nearest `lang` above, else English. */
+    get #currentLanguage() {
+        return languageCode(this.getAttribute('lang') || this.closest('[lang]')?.lang) || DEFAULT_LANGUAGE;
+    }
+
     #onToolClick(action) {
+        if (action === 'language-switch') {
+            this.#languageMenu.toggle(this.#elements.languageButton, { placement: 'above' });
+            return;
+        }
+        if (!(action in GLOBAL_TOGGLES) && !(action in SIMPLE_REQUESTS)) return;
+
         if (action in GLOBAL_TOGGLES) {
             const [attribute, type] = GLOBAL_TOGGLES[action];
             const visible = !this.hasAttribute(attribute);
@@ -326,6 +483,20 @@ export class EdiromTaskbar extends HTMLElement {
 
         const [type, detail] = SIMPLE_REQUESTS[action];
         dispatch(this, type, detail ? { ...detail } : null);
+    }
+
+    #onLanguageButtonKeyDown = (event) => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+
+        event.preventDefault();
+        if (!this.#languageMenu.isOpen) this.#languageMenu.open(event.currentTarget, { placement: 'above' });
+    };
+
+    #onLanguageMenuSelect(code) {
+        const previousLang = this.#currentLanguage;
+        if (code === previousLang) return;
+
+        dispatch(this, 'language-change-request', { lang: code, previousLang });
     }
 
     #findWindow(id) {
@@ -389,20 +560,25 @@ export class EdiromTaskbar extends HTMLElement {
         const focused = this.shadowRoot.activeElement;
 
         this.shadowRoot.querySelectorAll('.tool').forEach((tool) => {
-            const config = [...TOOLS, ...END_TOOLS].find((t) => t.action === tool.dataset.action);
+            const config = [...LAYOUT_TOOLS, ...TOGGLE_TOOLS, ...CONCORDANCE_TOOLS, ...LANGUAGE_TOOLS, ...APP_TOOLS].find((t) => t.action === tool.dataset.action);
             const label = labels[config.label];
-            tool.title = label;
+            tool.dataset.tooltip = label;
             tool.setAttribute('aria-label', label);
 
             if (config.pressedBy) {
-                tool.setAttribute('aria-pressed', String(this.hasAttribute(config.pressedBy)));
+                const pressed = this.hasAttribute(config.pressedBy);
+                tool.setAttribute('aria-pressed', String(pressed));
+                tool.part.toggle('tool-pressed', pressed);
             }
             if (config.shownBy) {
                 tool.hidden = !this.hasAttribute(config.shownBy);
             }
         });
 
-        const { bar, toolsStart, toolsEnd, windowBar } = this.#elements;
+        const { bar, toolsStart, toolsEnd, windowBar, languageSeparator } = this.#elements;
+        // The separator after the language switch only makes sense while the switch is shown.
+        languageSeparator.hidden = !this.hasAttribute('show-language-switch');
+        this.#renderLanguages();
         bar.setAttribute('aria-label', labels.taskbar);
         toolsStart.setAttribute('aria-label', labels.windowTools);
         toolsEnd.setAttribute('aria-label', labels.appTools);
@@ -410,6 +586,24 @@ export class EdiromTaskbar extends HTMLElement {
         this.#toolsStartFocus.sync(null, focused);
         this.#toolsEndFocus.sync(null, focused);
         this.#renderWindows();
+        this.#tooltip.refresh();
+    }
+
+    #renderLanguages() {
+        const { languageButton, languageCode: codeElement } = this.#elements;
+        const label = this.#labels.languageSwitch;
+        const current = this.#currentLanguage;
+        const code = current.toUpperCase();
+
+        // The visible code is part of the name, so voice control can say it.
+        codeElement.textContent = code;
+        const name = code ? `${label}: ${code}` : label;
+        languageButton.dataset.tooltip = name;
+        languageButton.setAttribute('aria-label', name);
+
+        this.#languageMenu.setLabel(label);
+        this.#languageMenu.setItems(languageMenuItems(this.#languages, current));
+        if (!this.hasAttribute('show-language-switch')) this.#languageMenu.close();
     }
 
     #renderWindows() {
@@ -444,6 +638,7 @@ export class EdiromTaskbar extends HTMLElement {
         // A focused button that was just removed gets focus back on that stop.
         this.#windowBarFocus.sync(activeButton ?? windowBar.querySelector('.task'), focused);
         if (activeButton) this.#revealTaskButton(activeButton);
+        this.#tooltip.refresh();
     }
 
     #revealTaskButton(button) {
@@ -462,10 +657,7 @@ export class EdiromTaskbar extends HTMLElement {
         button.part = 'task-button';
         button.dataset.id = id;
         button.setAttribute('aria-keyshortcuts', 'Shift+F10');
-
-        const icon = document.createElement('edirom-icon');
-        icon.setAttribute('size', '16');
-        icon.setAttribute('aria-hidden', 'true');
+        this.#tooltip.attach(button);
 
         const title = document.createElement('span');
         title.className = 'task-title';
@@ -473,33 +665,46 @@ export class EdiromTaskbar extends HTMLElement {
         const state = document.createElement('span');
         state.className = 'task-state visually-hidden';
 
-        button.append(icon, title, state);
+        button.append(title, state);
         return button;
     }
 
     #updateTaskButton(button, item) {
-        const [icon, title, state] = button.children;
+        const title = button.querySelector('.task-title');
+        const state = button.querySelector('.task-state');
+        let icon = button.querySelector('edirom-icon');
 
+        // Only windows registered with an icon get one. <edirom-icon> sets display on itself,
+        // so hiding the element is not enough; it has to be left out.
         if (item.icon) {
+            if (!icon) {
+                icon = document.createElement('edirom-icon');
+                icon.part = 'task-icon';
+                icon.setAttribute('size', '16');
+                icon.setAttribute('aria-hidden', 'true');
+                button.insertBefore(icon, title);
+            }
             icon.setAttribute('name', item.icon);
-            icon.hidden = false;
         } else {
-            icon.hidden = true;
+            icon?.remove();
         }
         title.textContent = item.title;
         const stateLabel = item.minimized ? this.#labels.stateMinimized : item.hidden ? this.#labels.stateHidden : '';
         state.textContent = stateLabel ? `, ${stateLabel}` : '';
-        button.title = item.title;
+        button.dataset.tooltip = item.title;
         button.setAttribute('aria-pressed', String(item.active));
+        // ::part() cannot match aria-pressed, so the theme gets the state as a part token.
+        button.part.toggle('task-button-active', item.active);
         button.dataset.state = item.minimized ? 'minimized' : item.hidden ? 'hidden' : 'shown';
     }
 
     #updateClock() {
-        const clock = this.#elements.clock;
+        const { clock, clockSeparator } = this.#elements;
         this.#stopClock();
 
         if (!this.isConnected || !this.hasAttribute('show-clock')) {
             clock.hidden = true;
+            clockSeparator.hidden = true;
             return;
         }
 
@@ -510,6 +715,7 @@ export class EdiromTaskbar extends HTMLElement {
         };
         tick();
         clock.hidden = false;
+        clockSeparator.hidden = false;
         this.#clockTimer = setInterval(tick, CLOCK_INTERVAL_MS);
     }
 

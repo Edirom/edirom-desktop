@@ -181,16 +181,19 @@ export class WindowRegistry extends EventTarget {
     }
 
     /**
-     * Target rects for the tiling modes, keyed by window id. Special and
+     * Target rects for the arrangement modes, keyed by window id. Special and
      * minimized windows are left alone. In grid mode hidden and maximized
-     * windows still count when sizing the grid but do not take a cell.
+     * windows still count when sizing the grid but do not take a cell. In
+     * cascade mode (the standard stacked view) they neither count nor take a
+     * place, so the shown windows follow each other without gaps.
      */
     getSortRects(mode, usableSize, origin) {
         const candidates = this.getAll({ excludeSpecial: true, excludeMinimized: true });
-        const rects = getLayout(mode, candidates.length, usableSize, origin);
-        const placed = mode === 'grid'
+        const skipsShown = mode === 'cascade' || mode === 'grid';
+        const placed = skipsShown
             ? candidates.filter((entry) => !entry.hidden && !entry.maximized)
             : candidates;
+        const rects = getLayout(mode, mode === 'cascade' ? placed.length : candidates.length, usableSize, origin);
 
         const result = {};
         placed.forEach((entry, i) => {
