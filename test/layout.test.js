@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+    LAYOUT_MODES,
     findOptimalLenBrt,
     gridDimensions,
     gridLayout,
@@ -136,7 +137,13 @@ describe('tiling layouts', () => {
     });
 
     it('rejects unknown modes', () => {
-        assert.throws(() => getLayout('cascade', 2, SIZES[0]), RangeError);
+        assert.throws(() => getLayout('diagonal', 2, SIZES[0]), RangeError);
+    });
+
+    it('accepts every listed mode', () => {
+        for (const mode of LAYOUT_MODES) {
+            assert.equal(getLayout(mode, 2, SIZES[0]).length, 2, mode);
+        }
     });
 });
 

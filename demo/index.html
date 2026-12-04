@@ -384,5 +384,65 @@
         addWindow({ title: 'Edition text' });
         addWindow({ title: 'Facsimile with a rather long title' });
     </script>
+    <script type="module">
+        // Demo only. The bar icons are CSS masks, and their images come from the app's theme, which
+        // this demo does not load. Here they are replaced by <edirom-icon> ligatures, the icons the
+        // app used before (the arrows of the selects get one inside). The component itself is not changed.
+        const ICONS = {
+            'sort-cascade': 'eo_page_view',
+            'sort-grid': 'eo_sort_grid',
+            'sort-vertical': 'eo_sort_vertical',
+            'sort-horizontal': 'eo_sort_horizontal',
+            'toggle-measures': 'eo_toggle_measures',
+            'toggle-annotations': 'eo_toggle_annotations',
+            'concordance-navigator': 'eo_concordance_navigator',
+            'about': 'eo_about',
+            'help': 'eo_help',
+            'language-switch': 'eo_language_switch'
+        };
+
+        function createIcon(name) {
+            const icon = document.createElement('edirom-icon');
+            icon.setAttribute('name', name);
+            icon.setAttribute('size', '24');
+            icon.setAttribute('aria-hidden', 'true');
+            return icon;
+        }
+
+        function swapMask(mask, name) {
+            mask.replaceWith(createIcon(name));
+        }
+
+        // The chevrons keep their element: the component shows and hides them (open / closed
+        // select) and positions them. Only the solid mask color is dropped and the icon put inside.
+        function fillMask(mask, name) {
+            mask.style.backgroundColor = 'transparent';
+            mask.append(createIcon(name));
+        }
+
+        async function replaceBarIcons() {
+            await customElements.whenDefined('edirom-taskbar');
+            await customElements.whenDefined('edirom-topbar');
+            const desktopRoot = document.querySelector('edirom-desktop').shadowRoot;
+            const taskbar = desktopRoot.querySelector('edirom-taskbar').shadowRoot;
+            const topbar = desktopRoot.querySelector('edirom-topbar').shadowRoot;
+
+            for (const tool of taskbar.querySelectorAll('.tool[data-action]')) {
+                const mask = tool.querySelector('.tool-icon');
+                const name = ICONS[tool.dataset.action];
+                if (mask && name) swapMask(mask, name);
+            }
+            const search = topbar.querySelector('.search-icon');
+            if (search) swapMask(search, 'eo_search');
+
+            for (const chevron of topbar.querySelectorAll('.chevron')) {
+                fillMask(chevron, chevron.classList.contains('chevron-open') ? 'expand_less' : 'expand_more');
+            }
+            const languageChevron = taskbar.querySelector('.language-chevron');
+            if (languageChevron) fillMask(languageChevron, 'expand_more');
+        }
+
+        replaceBarIcons();
+    </script>
 </body>
 </html>

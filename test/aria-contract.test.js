@@ -1,9 +1,11 @@
 import { JSDOM } from 'jsdom';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installPartPolyfill } from './jsdom-part.js';
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
 const { window } = dom;
+installPartPolyfill(window);
 
 globalThis.window = window;
 globalThis.document = window.document;

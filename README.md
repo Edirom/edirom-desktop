@@ -31,7 +31,7 @@ npm test                          # unit tests
 python3 -m http.server 8090       # then open http://localhost:8090/demo/
 ```
 
-The demo loads `<edirom-icon>` from jsDelivr, pinned to the commit used by Edirom-Online-Frontend, and plays the host role for an `<edirom-desktop>` with fake windows and a fake navigator. Every event and the latest `desktop-resize` metrics are shown in a side panel.
+The demo loads `<edirom-icon>` from jsDelivr, pinned to the commit used by Edirom-Online-Frontend. The bar icons are CSS masks that need the app's theme; the demo does not load it, so it shows them as `<edirom-icon>` ligatures instead (the icons the app used before). It plays the host role for an `<edirom-desktop>` with fake windows and a fake navigator. Every event and the latest `desktop-resize` metrics are shown in a side panel.
 
 ## `<edirom-desktop>`
 
