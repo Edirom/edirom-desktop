@@ -180,7 +180,7 @@ English defaults; pass translations through the `labels` attribute or property. 
 
 Parts of `<edirom-desktop>`: `topbar`, `surface`, `wallpaper`, `workspace`, `navigator`, `taskbar`. The surface is its own stacking context, so window z-indices never cover the bars or their menus.
 
-Parts of the bars: `bar`, `home-button`, `home-label`, `work-switch`, `search`, `search-field`, `search-button`, `actions`, `tools-start`, `tools-end`, `tool`, `window-bar`, `task-button`, `clock`, `menu`, `menu-item`. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`.
+Parts of the bars: `bar`, `home-button`, `home-label`, `work-switch`, `chevron`, `chevron-open`, `search`, `search-field`, `search-button`, `search-icon`, `actions`, `tools-start`, `tools-end`, `tool`, `window-bar`, `task-button`, `clock`, `menu`, `menu-item`. `search-button` and `tool` are native buttons; the `<edirom-icon>` inside them is `aria-hidden`. `chevron` (and `chevron-open`, added while the work select is open) and `search-icon` are masks: the host sets their `mask-image`, the icon takes its color from the component.
 
 ## Layout (`src/layout.js`)
 

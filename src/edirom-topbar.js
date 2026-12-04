@@ -1,4 +1,4 @@
-import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch } from './shared.js';
+import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch, toggleAttribute } from './shared.js';
 import { TOPBAR_LABELS } from './labels.js';
 
 const template = document.createElement('template');
@@ -92,10 +92,70 @@ template.innerHTML = `
         white-space: nowrap;
     }
 
+    .work {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .work[hidden] {
+        display: none;
+    }
+
+    /* Several works: a 40px pill with the states of the design (default, hover, open). */
+    .work.is-select {
+        gap: 28px;
+        box-sizing: border-box;
+        height: 40px;
+        padding: 11px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+    }
+
+    .work.is-select:hover {
+        background: #f4f7fa;
+    }
+
+    .work.is-select[data-open] {
+        background: #e8f2fc;
+        color: #14508f;
+        font-weight: 700;
+    }
+
     select.work-title {
+        flex: 1 1 auto;
+        box-sizing: border-box;
         max-width: 40ch;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        appearance: none;
+        -webkit-appearance: none;
         font: inherit;
         color: inherit;
+        cursor: inherit;
+    }
+
+    .chevron {
+        display: block;
+        flex: 0 0 auto;
+        width: 24px;
+        height: 24px;
+        background-color: var(--_ed-primary);
+        /* The mask-image comes from the theme through the parts "chevron" and "chevron-open". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        pointer-events: none;
+    }
+
+    .work:not(.is-select) .chevron {
+        display: none;
     }
 
     .search {
@@ -137,6 +197,20 @@ template.innerHTML = `
         box-shadow: 0 1px 1px rgba(8, 8, 8, 0.45) inset;
     }
 
+    .search-icon {
+        display: block;
+        width: 24px;
+        height: 24px;
+        background-color: var(--edirom-icon-color, #ffffff);
+        /* The mask-image comes from the theme through the part "search-icon". */
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+    }
+
     .actions {
         display: flex;
         align-items: center;
@@ -151,11 +225,14 @@ template.innerHTML = `
         </button>
         <span class="home-label" part="home-label"></span>
         <span class="separator" aria-hidden="true"></span>
-        <span class="work-title" part="work-switch" hidden></span>
+        <div class="work" part="work-switch" hidden>
+            <span class="work-title"></span>
+            <span class="chevron" part="chevron" aria-hidden="true"></span>
+        </div>
     </div>
     <form class="search" part="search" role="search">
         <input type="search" class="search-field" part="search-field" autocomplete="off">
-        <button type="submit" class="search-button" part="search-button"><edirom-icon name="search" aria-hidden="true"></edirom-icon></button>
+        <button type="submit" class="search-button" part="search-button"><span class="search-icon" part="search-icon" aria-hidden="true"></span></button>
     </form>
     <div class="actions" part="actions"><slot name="actions"></slot></div>
 </div>
@@ -188,6 +265,8 @@ export class EdiromTopbar extends HTMLElement {
             homeLabel: shadow.querySelector('.home-label'),
             logoSlot: shadow.querySelector('slot[name="logo"]'),
             separator: shadow.querySelector('.separator'),
+            work: shadow.querySelector('.work'),
+            chevron: shadow.querySelector('.chevron'),
             workSwitch: shadow.querySelector('.work-title'),
             search: shadow.querySelector('.search'),
             searchField: shadow.querySelector('.search-field'),
@@ -270,16 +349,32 @@ export class EdiromTopbar extends HTMLElement {
     #createWorkTitle() {
         const title = document.createElement('span');
         title.className = 'work-title';
-        title.part = 'work-switch';
         return title;
     }
 
     #createWorkSelect() {
         const select = document.createElement('select');
         select.className = 'work-title';
-        select.part = 'work-switch';
-        select.addEventListener('change', () => this.#selectWork(select.value));
+        select.addEventListener('change', () => {
+            this.#setWorkOpen(false);
+            this.#selectWork(select.value);
+        });
+        // A native select has no CSS hook for its open state, so it is tracked here.
+        select.addEventListener('pointerdown', () => {
+            this.#setWorkOpen(!this.#elements.work.hasAttribute('data-open'));
+        });
+        select.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') this.#setWorkOpen(false);
+            else if (event.altKey && event.key.startsWith('Arrow')) this.#setWorkOpen(true);
+        });
+        select.addEventListener('blur', () => this.#setWorkOpen(false));
         return select;
+    }
+
+    #setWorkOpen(open) {
+        toggleAttribute(this.#elements.work, 'data-open', open);
+        // The open chevron is a part of its own: ::part() cannot match on an attribute.
+        this.#elements.chevron.part = open ? 'chevron chevron-open' : 'chevron';
     }
 
     #selectWork(workId) {
@@ -296,7 +391,7 @@ export class EdiromTopbar extends HTMLElement {
 
     #render() {
         const labels = this.#labels;
-        const { bar, home, homeLabel, logoSlot, separator, searchField, searchButton } = this.#elements;
+        const { bar, home, homeLabel, logoSlot, separator, work, searchField, searchButton } = this.#elements;
 
         bar.setAttribute('aria-label', labels.topbar);
         home.setAttribute('aria-label', labels.home);
@@ -321,8 +416,11 @@ export class EdiromTopbar extends HTMLElement {
 
         separator.hidden = choices.length === 0;
 
+        work.hidden = choices.length === 0;
+        work.classList.toggle('is-select', multiple);
+        if (!multiple) this.#setWorkOpen(false);
+
         const workSwitch = this.#workElement(multiple);
-        workSwitch.hidden = choices.length === 0;
 
         if (multiple) {
             const signature = JSON.stringify(choices);
