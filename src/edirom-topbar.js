@@ -1,5 +1,6 @@
 import { THEME_TOKENS, mergeLabels, normalizeWorks, dispatch } from './shared.js';
 import { TOPBAR_LABELS } from './labels.js';
+import { Tooltip, TOOLTIP_STYLES } from './tooltip.js';
 
 const template = document.createElement('template');
 template.innerHTML = `
@@ -303,6 +304,8 @@ template.innerHTML = `
         gap: 4px;
     }
 
+    ${TOOLTIP_STYLES}
+
 </style>
 <div class="bar" part="bar" role="banner">
     <div class="start">
@@ -340,6 +343,7 @@ export class EdiromTopbar extends HTMLElement {
     #labels = { ...TOPBAR_LABELS };
     #works = [];
     #elements;
+    #tooltip;
 
     constructor() {
         super();
@@ -359,6 +363,12 @@ export class EdiromTopbar extends HTMLElement {
             searchButton: shadow.querySelector('.search-button')
         };
 
+        // The bar is at the top of the page, so the tooltips prefer to open below their button.
+        this.#tooltip = new Tooltip({ placement: 'below' });
+        shadow.append(this.#tooltip.element);
+        this.#tooltip.attach(this.#elements.home);
+        this.#tooltip.attach(this.#elements.searchButton);
+
         this.#elements.home.addEventListener('click', () => dispatch(this, 'home-request'));
         this.#elements.search.addEventListener('submit', (event) => {
             event.preventDefault();
@@ -368,6 +378,10 @@ export class EdiromTopbar extends HTMLElement {
 
     connectedCallback() {
         this.#render();
+    }
+
+    disconnectedCallback() {
+        this.#tooltip.hide();
     }
 
     attributeChangedCallback(name, oldValue, newValue) {
@@ -463,7 +477,7 @@ export class EdiromTopbar extends HTMLElement {
 
         bar.setAttribute('aria-label', labels.topbar);
         home.setAttribute('aria-label', labels.home);
-        home.title = labels.home;
+        home.dataset.tooltip = labels.home;
         homeLabel.textContent = labels.homeLabel;
 
         const logo = this.getAttribute('logo');
@@ -508,8 +522,9 @@ export class EdiromTopbar extends HTMLElement {
 
         searchField.placeholder = labels.searchField;
         searchField.setAttribute('aria-label', labels.searchField);
-        searchButton.title = labels.search;
+        searchButton.dataset.tooltip = labels.search;
         searchButton.setAttribute('aria-label', labels.search);
+        this.#tooltip.refresh();
     }
 }
 

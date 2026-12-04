@@ -1,6 +1,7 @@
 import { THEME_TOKENS, parseJson, mergeLabels, dispatch, toggleAttribute } from './shared.js';
 import { TASKBAR_LABELS } from './labels.js';
 import { PopupMenu, MENU_STYLES } from './menu.js';
+import { Tooltip, TOOLTIP_STYLES } from './tooltip.js';
 import { RovingFocus } from './roving-focus.js';
 import {
     taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
@@ -286,6 +287,7 @@ template.innerHTML = `
     }
 
     ${MENU_STYLES}
+    ${TOOLTIP_STYLES}
 </style>
 <div class="bar" part="bar" role="region">
     <div class="tools" part="tools-start" role="toolbar"><div class="layout-switcher" part="layout-switcher" role="group">${toolMarkup(LAYOUT_TOOLS)}</div><div class="toggle-tools" part="toggle-tools" role="group">${toolMarkup(TOGGLE_TOOLS)}</div>${toolMarkup(CONCORDANCE_TOOLS)}</div>
@@ -334,6 +336,7 @@ export class EdiromTaskbar extends HTMLElement {
     #elements;
     #windowMenu;
     #languageMenu;
+    #tooltip;
     #toolsStartFocus;
     #toolsEndFocus;
     #windowBarFocus;
@@ -371,6 +374,9 @@ export class EdiromTaskbar extends HTMLElement {
         });
         shadow.append(this.#languageMenu.element);
 
+        this.#tooltip = new Tooltip();
+        shadow.append(this.#tooltip.element);
+
         // One Tab stop per toolbar. Arrow keys move inside that toolbar.
         this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool');
         this.#toolsEndFocus = new RovingFocus(this.#elements.toolsEnd, '.tool');
@@ -378,6 +384,7 @@ export class EdiromTaskbar extends HTMLElement {
 
         shadow.querySelectorAll('.tool').forEach((tool) => {
             tool.addEventListener('click', () => this.#onToolClick(tool.dataset.action));
+            this.#tooltip.attach(tool);
         });
         this.#elements.languageButton.addEventListener('keydown', this.#onLanguageButtonKeyDown);
 
@@ -396,6 +403,7 @@ export class EdiromTaskbar extends HTMLElement {
     disconnectedCallback() {
         this.#windowMenu.close();
         this.#languageMenu.close();
+        this.#tooltip.hide();
         this.#stopClock();
     }
 
@@ -554,7 +562,7 @@ export class EdiromTaskbar extends HTMLElement {
         this.shadowRoot.querySelectorAll('.tool').forEach((tool) => {
             const config = [...LAYOUT_TOOLS, ...TOGGLE_TOOLS, ...CONCORDANCE_TOOLS, ...LANGUAGE_TOOLS, ...APP_TOOLS].find((t) => t.action === tool.dataset.action);
             const label = labels[config.label];
-            tool.title = label;
+            tool.dataset.tooltip = label;
             tool.setAttribute('aria-label', label);
 
             if (config.pressedBy) {
@@ -578,6 +586,7 @@ export class EdiromTaskbar extends HTMLElement {
         this.#toolsStartFocus.sync(null, focused);
         this.#toolsEndFocus.sync(null, focused);
         this.#renderWindows();
+        this.#tooltip.refresh();
     }
 
     #renderLanguages() {
@@ -589,7 +598,7 @@ export class EdiromTaskbar extends HTMLElement {
         // The visible code is part of the name, so voice control can say it.
         codeElement.textContent = code;
         const name = code ? `${label}: ${code}` : label;
-        languageButton.title = name;
+        languageButton.dataset.tooltip = name;
         languageButton.setAttribute('aria-label', name);
 
         this.#languageMenu.setLabel(label);
@@ -629,6 +638,7 @@ export class EdiromTaskbar extends HTMLElement {
         // A focused button that was just removed gets focus back on that stop.
         this.#windowBarFocus.sync(activeButton ?? windowBar.querySelector('.task'), focused);
         if (activeButton) this.#revealTaskButton(activeButton);
+        this.#tooltip.refresh();
     }
 
     #revealTaskButton(button) {
@@ -647,6 +657,7 @@ export class EdiromTaskbar extends HTMLElement {
         button.part = 'task-button';
         button.dataset.id = id;
         button.setAttribute('aria-keyshortcuts', 'Shift+F10');
+        this.#tooltip.attach(button);
 
         const title = document.createElement('span');
         title.className = 'task-title';
@@ -680,7 +691,7 @@ export class EdiromTaskbar extends HTMLElement {
         title.textContent = item.title;
         const stateLabel = item.minimized ? this.#labels.stateMinimized : item.hidden ? this.#labels.stateHidden : '';
         state.textContent = stateLabel ? `, ${stateLabel}` : '';
-        button.title = item.title;
+        button.dataset.tooltip = item.title;
         button.setAttribute('aria-pressed', String(item.active));
         // ::part() cannot match aria-pressed, so the theme gets the state as a part token.
         button.part.toggle('task-button-active', item.active);
