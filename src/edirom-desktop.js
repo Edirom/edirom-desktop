@@ -9,6 +9,7 @@ import './edirom-taskbar.js';
 const ORIGIN = Object.freeze({ x: 0, y: 0 });
 
 const SORT_ANNOUNCEMENTS = Object.freeze({
+    cascade: 'arrangedCascade',
     grid: 'arrangedGrid',
     vertical: 'arrangedVertical',
     horizontal: 'arrangedHorizontal'

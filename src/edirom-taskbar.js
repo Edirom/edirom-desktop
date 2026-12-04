@@ -7,9 +7,9 @@ import { taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows,
 const CLOCK_INTERVAL_MS = 10000;
 
 // The layout switcher. Its icons are masks (`mask`), whose images come from the theme through the
-// parts `tool-icon-<action>`. `sort-cascade` is a placeholder without a function yet.
+// parts `tool-icon-<action>`. `sort-cascade` returns to the standard stacked view.
 const LAYOUT_TOOLS = [
-    { action: 'sort-cascade', label: 'sortCascade', mask: true, disabled: true, part: 'layout-tool' },
+    { action: 'sort-cascade', label: 'sortCascade', mask: true, part: 'layout-tool' },
     { action: 'sort-grid', label: 'sortGrid', mask: true, part: 'layout-tool' },
     { action: 'sort-vertical', label: 'sortVertical', mask: true, part: 'layout-tool' },
     { action: 'sort-horizontal', label: 'sortHorizontal', mask: true, part: 'layout-tool' }
@@ -260,6 +260,7 @@ template.innerHTML = `
 `;
 
 const SIMPLE_REQUESTS = {
+    'sort-cascade': ['sort-windows-request', { mode: 'cascade' }],
     'sort-grid': ['sort-windows-request', { mode: 'grid' }],
     'sort-vertical': ['sort-windows-request', { mode: 'vertical' }],
     'sort-horizontal': ['sort-windows-request', { mode: 'horizontal' }],
@@ -318,7 +319,7 @@ export class EdiromTaskbar extends HTMLElement {
         shadow.append(this.#windowMenu.element);
 
         // One Tab stop per toolbar. Arrow keys move inside that toolbar.
-        this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool:not(:disabled)');
+        this.#toolsStartFocus = new RovingFocus(this.#elements.toolsStart, '.tool');
         this.#toolsEndFocus = new RovingFocus(this.#elements.toolsEnd, '.tool');
         this.#windowBarFocus = new RovingFocus(this.#elements.windowBar, '.task');
 
