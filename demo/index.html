@@ -440,6 +440,11 @@
             }
             const languageChevron = taskbar.querySelector('.language-chevron');
             if (languageChevron) fillMask(languageChevron, 'expand_more');
+
+            const scrollLeft = taskbar.querySelector('.scroll-left .scroll-icon');
+            if (scrollLeft) swapMask(scrollLeft, 'chevron_left');
+            const scrollRight = taskbar.querySelector('.scroll-right .scroll-icon');
+            if (scrollRight) swapMask(scrollRight, 'chevron_right');
         }
 
         replaceBarIcons();

@@ -211,6 +211,16 @@ template.innerHTML = `
         gap: 2px;
     }
 
+    /* The window bar and its two scroll buttons. The buttons are only shown while the buttons of
+       the windows do not all fit (see #updateScrollButtons). */
+    .window-scroller {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        gap: 2px;
+        min-width: 0;
+    }
+
     .windows {
         display: flex;
         flex: 1;
@@ -220,6 +230,51 @@ template.innerHTML = `
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
+    }
+
+    .scroll-button {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        appearance: none;
+    }
+
+    .scroll-button[hidden] {
+        display: none;
+    }
+
+    /* At the end of the scroll range the button stays in place but is dimmed. It keeps its focus
+       and its name, unlike a disabled button. */
+    .scroll-button[aria-disabled="true"] {
+        cursor: default;
+        opacity: 0.35;
+    }
+
+    .scroll-button:focus-visible {
+        outline: 2px solid var(--_ed-primary);
+        outline-offset: 1px;
+    }
+
+    .scroll-icon {
+        display: block;
+        width: 16px;
+        height: 16px;
+        background-color: var(--edirom-icon-color, var(--icon-color, currentColor));
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
     }
 
     .task {
@@ -292,7 +347,11 @@ template.innerHTML = `
 <div class="bar" part="bar" role="region">
     <div class="tools" part="tools-start" role="toolbar"><div class="layout-switcher" part="layout-switcher" role="group">${toolMarkup(LAYOUT_TOOLS)}</div><div class="toggle-tools" part="toggle-tools" role="group">${toolMarkup(TOGGLE_TOOLS)}</div>${toolMarkup(CONCORDANCE_TOOLS)}</div>
     <span class="separator" part="taskbar-separator" aria-hidden="true"></span>
-    <div class="windows" part="window-bar" role="toolbar"></div>
+    <div class="window-scroller" part="window-scroller">
+        <button type="button" class="scroll-button scroll-left" part="scroll-button scroll-left" data-direction="-1" hidden><span class="scroll-icon" part="scroll-icon scroll-icon-left" aria-hidden="true"></span></button>
+        <div class="windows" part="window-bar" role="toolbar"></div>
+        <button type="button" class="scroll-button scroll-right" part="scroll-button scroll-right" data-direction="1" hidden><span class="scroll-icon" part="scroll-icon scroll-icon-right" aria-hidden="true"></span></button>
+    </div>
     <div class="end" part="end-side">
         <div class="tools" part="tools-end" role="toolbar"><button type="button" class="tool language-button" part="tool language-button" data-action="language-switch" aria-haspopup="menu" aria-expanded="false" hidden><span class="language-code" part="language-code"></span><span class="language-chevron" part="language-chevron" aria-hidden="true"></span></button><span class="separator language-separator" part="taskbar-separator" aria-hidden="true" hidden></span><div class="app-tools" part="app-tools" role="group">${toolMarkup(APP_TOOLS)}</div></div>
         <span class="separator clock-separator" part="taskbar-separator" aria-hidden="true" hidden></span>
@@ -341,6 +400,7 @@ export class EdiromTaskbar extends HTMLElement {
     #toolsEndFocus;
     #windowBarFocus;
     #clockTimer = null;
+    #resizeObserver = null;
 
     constructor() {
         super();
@@ -351,7 +411,10 @@ export class EdiromTaskbar extends HTMLElement {
             bar: shadow.querySelector('.bar'),
             toolsStart: shadow.querySelector('[part="tools-start"]'),
             toolsEnd: shadow.querySelector('[part="tools-end"]'),
+            windowScroller: shadow.querySelector('.window-scroller'),
             windowBar: shadow.querySelector('.windows'),
+            scrollLeftButton: shadow.querySelector('.scroll-left'),
+            scrollRightButton: shadow.querySelector('.scroll-right'),
             clock: shadow.querySelector('.clock'),
             clockSeparator: shadow.querySelector('.clock-separator'),
             languageSeparator: shadow.querySelector('.language-separator'),
@@ -393,11 +456,23 @@ export class EdiromTaskbar extends HTMLElement {
         this.#elements.windowBar.addEventListener('keydown', this.#onTaskKeyDown);
         // The scrollbar is hidden, so a plain mouse wheel has to scroll the window bar sideways.
         this.#elements.windowBar.addEventListener('wheel', this.#onWindowBarWheel, { passive: false });
+
+        const { scrollLeftButton, scrollRightButton, windowBar } = this.#elements;
+        scrollLeftButton.addEventListener('click', () => this.#scrollWindowBar(-1));
+        scrollRightButton.addEventListener('click', () => this.#scrollWindowBar(1));
+        this.#tooltip.attach(scrollLeftButton);
+        this.#tooltip.attach(scrollRightButton);
+        windowBar.addEventListener('scroll', this.#updateScrollButtons, { passive: true });
     }
 
     connectedCallback() {
         this.#render();
         this.#updateClock();
+        // The wrapper keeps its size when the scroll buttons appear, so observing it cannot loop.
+        if (typeof ResizeObserver !== 'undefined') {
+            this.#resizeObserver ??= new ResizeObserver(this.#updateScrollButtons);
+            this.#resizeObserver.observe(this.#elements.windowScroller);
+        }
     }
 
     disconnectedCallback() {
@@ -405,6 +480,7 @@ export class EdiromTaskbar extends HTMLElement {
         this.#languageMenu.close();
         this.#tooltip.hide();
         this.#stopClock();
+        this.#resizeObserver?.disconnect();
     }
 
     attributeChangedCallback(name, oldValue, newValue) {
@@ -575,7 +651,7 @@ export class EdiromTaskbar extends HTMLElement {
             }
         });
 
-        const { bar, toolsStart, toolsEnd, windowBar, languageSeparator } = this.#elements;
+        const { bar, toolsStart, toolsEnd, windowBar, languageSeparator, scrollLeftButton, scrollRightButton } = this.#elements;
         // The separator after the language switch only makes sense while the switch is shown.
         languageSeparator.hidden = !this.hasAttribute('show-language-switch');
         this.#renderLanguages();
@@ -583,6 +659,10 @@ export class EdiromTaskbar extends HTMLElement {
         toolsStart.setAttribute('aria-label', labels.windowTools);
         toolsEnd.setAttribute('aria-label', labels.appTools);
         windowBar.setAttribute('aria-label', labels.windowBar);
+        for (const [button, label] of [[scrollLeftButton, labels.scrollWindowsLeft], [scrollRightButton, labels.scrollWindowsRight]]) {
+            button.dataset.tooltip = label;
+            button.setAttribute('aria-label', label);
+        }
         this.#toolsStartFocus.sync(null, focused);
         this.#toolsEndFocus.sync(null, focused);
         this.#renderWindows();
@@ -638,6 +718,7 @@ export class EdiromTaskbar extends HTMLElement {
         // A focused button that was just removed gets focus back on that stop.
         this.#windowBarFocus.sync(activeButton ?? windowBar.querySelector('.task'), focused);
         if (activeButton) this.#revealTaskButton(activeButton);
+        this.#updateScrollButtons();
         this.#tooltip.refresh();
     }
 
@@ -648,6 +729,28 @@ export class EdiromTaskbar extends HTMLElement {
 
         if (start < windowBar.scrollLeft) windowBar.scrollLeft = start;
         else if (end > windowBar.scrollLeft + windowBar.clientWidth) windowBar.scrollLeft = end - windowBar.clientWidth;
+    }
+
+    /** Shows the scroll buttons only while the window buttons overflow, and dims the one that cannot scroll further. */
+    #updateScrollButtons = () => {
+        const { windowBar, scrollLeftButton, scrollRightButton } = this.#elements;
+        const maxScroll = windowBar.scrollWidth - windowBar.clientWidth;
+        const overflowing = maxScroll > 1;
+        const atStart = windowBar.scrollLeft <= 1;
+        const atEnd = windowBar.scrollLeft >= maxScroll - 1;
+
+        scrollLeftButton.hidden = !overflowing;
+        scrollRightButton.hidden = !overflowing;
+        scrollLeftButton.setAttribute('aria-disabled', String(!overflowing || atStart));
+        scrollRightButton.setAttribute('aria-disabled', String(!overflowing || atEnd));
+    };
+
+    #scrollWindowBar(direction) {
+        const windowBar = this.#elements.windowBar;
+        // Move by most of the visible width, so the button that is cut off stays partly in view.
+        const step = windowBar.clientWidth * 0.8;
+        const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        windowBar.scrollBy({ left: direction * step, behavior: smooth ? 'smooth' : 'auto' });
     }
 
     #createTaskButton(id) {

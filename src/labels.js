@@ -23,6 +23,8 @@ export const TASKBAR_LABELS = Object.freeze({
     showAnnotations: 'Show annotations',
     concordanceNav: 'Concordance navigator',
     windowBar: 'Open windows',
+    scrollWindowsLeft: 'Scroll windows left',
+    scrollWindowsRight: 'Scroll windows right',
     about: 'About',
     help: 'Help',
     languageSwitch: 'Switch language',
