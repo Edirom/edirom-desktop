@@ -13,10 +13,10 @@ const CLOCK_INTERVAL_MS = 10000;
 // The layout switcher. Its icons are masks (`mask`), whose images come from the theme through the
 // parts `tool-icon-<action>`. `sort-cascade` returns to the standard stacked view.
 const LAYOUT_TOOLS = [
-    { action: 'sort-cascade', label: 'sortCascade', mask: true, part: 'layout-tool' },
-    { action: 'sort-grid', label: 'sortGrid', mask: true, part: 'layout-tool' },
-    { action: 'sort-vertical', label: 'sortVertical', mask: true, part: 'layout-tool' },
-    { action: 'sort-horizontal', label: 'sortHorizontal', mask: true, part: 'layout-tool' }
+    { action: 'sort-cascade', label: 'sortCascade', mode: 'cascade', mask: true, part: 'layout-tool' },
+    { action: 'sort-grid', label: 'sortGrid', mode: 'grid', mask: true, part: 'layout-tool' },
+    { action: 'sort-vertical', label: 'sortVertical', mode: 'vertical', mask: true, part: 'layout-tool' },
+    { action: 'sort-horizontal', label: 'sortHorizontal', mode: 'horizontal', mask: true, part: 'layout-tool' }
 ];
 
 // The two global toggles, grouped, and the concordance navigator button. Pressed state is exposed
@@ -59,7 +59,7 @@ function toolMarkup(tools) {
             ? `<span class="tool-icon" part="tool-icon tool-icon-${tool.action}" aria-hidden="true"></span>`
             : `<edirom-icon name="${tool.icon}" aria-hidden="true"></edirom-icon>`;
         const part = tool.part ? `tool ${tool.part}` : 'tool';
-        return `<button type="button" class="tool" part="${part}" data-action="${tool.action}"${tool.pressedBy ? ' aria-pressed="false"' : ''}${tool.disabled ? ' disabled' : ''}>${icon}</button>`;
+        return `<button type="button" class="tool" part="${part}" data-action="${tool.action}"${tool.pressedBy || tool.mode ? ' aria-pressed="false"' : ''}${tool.disabled ? ' disabled' : ''}>${icon}</button>`;
     }).join('');
 }
 
@@ -385,7 +385,7 @@ const GLOBAL_TOGGLES = {
 export class EdiromTaskbar extends HTMLElement {
     static observedAttributes = [
         'labels', 'lang', 'measures-visible', 'annotations-visible',
-        'concordance-navigator-open', 'show-clock', 'show-language-switch', 'languages'
+        'concordance-navigator-open', 'show-clock', 'show-language-switch', 'languages', 'layout-mode'
     ];
 
     #labels = { ...TASKBAR_LABELS };
@@ -643,6 +643,10 @@ export class EdiromTaskbar extends HTMLElement {
 
             if (config.pressedBy) {
                 const pressed = this.hasAttribute(config.pressedBy);
+                tool.setAttribute('aria-pressed', String(pressed));
+                tool.part.toggle('tool-pressed', pressed);
+            } else if (config.mode) {
+                const pressed = this.getAttribute('layout-mode') === config.mode;
                 tool.setAttribute('aria-pressed', String(pressed));
                 tool.part.toggle('tool-pressed', pressed);
             }

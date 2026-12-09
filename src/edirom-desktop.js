@@ -241,6 +241,13 @@ export class EdiromDesktop extends HTMLElement {
     get languages() { return this.#elements.taskbar.languages; }
     set languages(value) { this.setAttribute('languages', typeof value === 'string' ? value : JSON.stringify(value ?? [])); }
 
+    /** Active window arrangement (`cascade`, `grid`, `vertical`, `horizontal`), or `null` when none. */
+    get layoutMode() { return this.getAttribute('layout-mode'); }
+    set layoutMode(value) {
+        if (value) this.setAttribute('layout-mode', String(value));
+        else this.removeAttribute('layout-mode');
+    }
+
     /** True while a window of kind `concordance-navigator` is shown. */
     get concordanceNavigatorOpen() {
         return isKindVisible(this.#registry.getAll(), CONCORDANCE_NAVIGATOR_KIND);
@@ -338,6 +345,9 @@ export class EdiromDesktop extends HTMLElement {
     #onSortRequest = (event) => {
         if (!event.detail) return;
         event.detail.rects = this.#registry.getSortRects(event.detail.mode, this.getUsableSize(), ORIGIN);
+        if (Object.keys(event.detail.rects).length > 0) {
+            this.layoutMode = event.detail.mode;
+        }
         const key = SORT_ANNOUNCEMENTS[event.detail.mode];
         if (key) this.announce(this.#elements.taskbar.labels[key]);
     };
