@@ -1,9 +1,11 @@
 import { JSDOM } from 'jsdom';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installPartPolyfill } from './jsdom-part.js';
 
 const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>');
 const { window } = dom;
+installPartPolyfill(window);
 
 globalThis.window = window;
 globalThis.document = window.document;
@@ -42,6 +44,7 @@ describe('top bar work switch', () => {
         assert.equal(topbar.querySelector('select'), null);
         assert.equal(topbar.querySelector('button.work-switch'), null);
         assert.equal(topbar.querySelector('.separator').hidden, false);
+        assert.equal(topbar.querySelector('.work').hidden, false);
 
         desktop.works = [
             { id: 'a', title: 'Edition A' },
@@ -66,7 +69,8 @@ describe('top bar work switch', () => {
         const empty = topbar.querySelectorAll('.work-title');
         assert.equal(empty.length, 1);
         assert.equal(empty[0].tagName, 'SPAN');
-        assert.equal(empty[0].hidden, true);
+        // The container of the switch is what gets hidden.
+        assert.equal(topbar.querySelector('.work').hidden, true);
         assert.equal(topbar.querySelector('.separator').hidden, true);
     });
 });

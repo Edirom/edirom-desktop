@@ -151,8 +151,7 @@
 <body>
     <edirom-desktop
         works='[{"id":"freischuetz","title":"Der Freischütz"},{"id":"oberon","title":"Oberon"},{"id":"euryanthe","title":"Euryanthe"}]'
-        active-work="freischuetz"
-        show-clock>
+        active-work="freischuetz">
         <div slot="workspace" id="workspace"></div>
         <div slot="navigator" class="fake-navigator">slot="navigator" (stands in for edirom-navigator, drag the corner to resize)</div>
         <button slot="topbar-actions" type="button" class="action">slot="topbar-actions"</button>
@@ -163,7 +162,6 @@
         <div class="controls">
             <button id="add-window" type="button">Add window</button>
             <button id="toggle-navigator" type="button">Toggle navigator</button>
-            <label><input id="show-clock" type="checkbox" checked> Clock</label>
             <label><input id="show-language" type="checkbox"> Language button</label>
             <label><input id="stretch" type="checkbox"> Stretch wallpaper</label>
             <select id="works-mode" aria-label="Works">
@@ -209,21 +207,22 @@
             workSwitch: 'Werk auswählen', noWorks: 'Keine Werke verfügbar',
             searchField: 'Suchbegriff', search: 'Suchen',
             taskbar: 'Taskleiste', windowTools: 'Fensterwerkzeuge', appTools: 'Hilfe und Einstellungen',
-            sortGrid: 'Fenster im Raster anordnen', sortVertical: 'Fenster untereinander anordnen',
+            sortCascade: 'Fenster stapeln (Standardansicht)', sortGrid: 'Fenster im Raster anordnen', sortVertical: 'Fenster untereinander anordnen',
             sortHorizontal: 'Fenster nebeneinander anordnen', showMeasures: 'Taktzahlen anzeigen',
             showAnnotations: 'Anmerkungen anzeigen', concordanceNav: 'Konkordanznavigator',
-            windowBar: 'Geöffnete Fenster', about: 'Über', help: 'Hilfe', languageSwitch: 'Sprache wechseln',
+            windowBar: 'Geöffnete Fenster', scrollWindowsLeft: 'Fenster nach links scrollen', scrollWindowsRight: 'Fenster nach rechts scrollen',
+            about: 'Über', help: 'Hilfe', languageSwitch: 'Sprache wechseln',
             windowMenu: 'Fensteraktionen', restore: 'Wiederherstellen', minimize: 'Minimieren',
             maximize: 'Maximieren', close: 'Schließen', closeOther: 'Andere Fenster schließen',
             closeAll: 'Alle Fenster schließen', stateMinimized: 'minimiert', stateHidden: 'ausgeblendet',
-            arrangedGrid: 'Fenster im Raster angeordnet', arrangedVertical: 'Fenster untereinander angeordnet',
+            arrangedCascade: 'Fenster gestapelt', arrangedGrid: 'Fenster im Raster angeordnet', arrangedVertical: 'Fenster untereinander angeordnet',
             arrangedHorizontal: 'Fenster nebeneinander angeordnet', windowsClosed: '{count} Fenster geschlossen'
         };
 
         const EVENTS = [
             'home-request', 'work-select', 'search-request',
             'sort-windows-request', 'toggle-measures-global', 'toggle-annotations-global',
-            'concordance-navigator-toggle-request', 'open-about-request', 'open-help-request', 'language-switch-request',
+            'concordance-navigator-toggle-request', 'open-about-request', 'open-help-request', 'language-change-request',
             'window-focus-request', 'window-minimize-request', 'window-restore-request',
             'window-maximize-request', 'window-close-request', 'active-window-change'
         ];
@@ -354,6 +353,8 @@
             if (desktop.concordanceNavigatorOpen) desktop.updateWindow('concordance', { hidden: true });
             else desktop.setActiveWindow('concordance');
         });
+        // The host decides what a language change does. The demo only shows the new code on the button.
+        on('language-change-request', ({ lang }) => { desktop.lang = lang; });
         desktop.addEventListener('desktop-resize', render);
 
         document.getElementById('add-window').addEventListener('click', () => addWindow());
@@ -368,7 +369,6 @@
             if (list.length === 0) desktop.activeWork = null;
             else if (!list.some((work) => work.id === desktop.activeWork)) desktop.activeWork = list[0].id;
         });
-        document.getElementById('show-clock').addEventListener('change', (e) => { desktop.showClock = e.target.checked; });
         document.getElementById('show-language').addEventListener('change', (e) => desktop.toggleAttribute('show-language-switch', e.target.checked));
         document.getElementById('stretch').addEventListener('change', (e) => { desktop.wallpaperStretch = e.target.checked; });
         document.getElementById('wallpaper').addEventListener('change', (e) => { desktop.wallpaper = e.target.value || null; });
@@ -381,6 +381,71 @@
         addWindow({ title: 'Score: Freischütz' });
         addWindow({ title: 'Edition text' });
         addWindow({ title: 'Facsimile with a rather long title' });
+    </script>
+    <script type="module">
+        // Demo only. The bar icons are CSS masks, and their images come from the app's theme, which
+        // this demo does not load. Here they are replaced by <edirom-icon> ligatures, the icons the
+        // app used before (the arrows of the selects get one inside). The component itself is not changed.
+        const ICONS = {
+            'sort-cascade': 'eo_page_view',
+            'sort-grid': 'eo_sort_grid',
+            'sort-vertical': 'eo_sort_vertical',
+            'sort-horizontal': 'eo_sort_horizontal',
+            'toggle-measures': 'eo_toggle_measures',
+            'toggle-annotations': 'eo_toggle_annotations',
+            'concordance-navigator': 'eo_concordance_navigator',
+            'about': 'eo_about',
+            'help': 'eo_help',
+            'language-switch': 'eo_language_switch'
+        };
+
+        function createIcon(name) {
+            const icon = document.createElement('edirom-icon');
+            icon.setAttribute('name', name);
+            icon.setAttribute('size', '24');
+            icon.setAttribute('aria-hidden', 'true');
+            return icon;
+        }
+
+        function swapMask(mask, name) {
+            mask.replaceWith(createIcon(name));
+        }
+
+        // The chevrons keep their element: the component shows and hides them (open / closed
+        // select) and positions them. Only the solid mask color is dropped and the icon put inside.
+        function fillMask(mask, name) {
+            mask.style.backgroundColor = 'transparent';
+            mask.append(createIcon(name));
+        }
+
+        async function replaceBarIcons() {
+            await customElements.whenDefined('edirom-taskbar');
+            await customElements.whenDefined('edirom-topbar');
+            const desktopRoot = document.querySelector('edirom-desktop').shadowRoot;
+            const taskbar = desktopRoot.querySelector('edirom-taskbar').shadowRoot;
+            const topbar = desktopRoot.querySelector('edirom-topbar').shadowRoot;
+
+            for (const tool of taskbar.querySelectorAll('.tool[data-action]')) {
+                const mask = tool.querySelector('.tool-icon');
+                const name = ICONS[tool.dataset.action];
+                if (mask && name) swapMask(mask, name);
+            }
+            const search = topbar.querySelector('.search-icon');
+            if (search) swapMask(search, 'eo_search');
+
+            for (const chevron of topbar.querySelectorAll('.chevron')) {
+                fillMask(chevron, chevron.classList.contains('chevron-open') ? 'expand_less' : 'expand_more');
+            }
+            const languageChevron = taskbar.querySelector('.language-chevron');
+            if (languageChevron) fillMask(languageChevron, 'expand_more');
+
+            const scrollLeft = taskbar.querySelector('.scroll-left .scroll-icon');
+            if (scrollLeft) swapMask(scrollLeft, 'chevron_left');
+            const scrollRight = taskbar.querySelector('.scroll-right .scroll-icon');
+            if (scrollRight) swapMask(scrollRight, 'chevron_right');
+        }
+
+        replaceBarIcons();
     </script>
 </body>
 </html>

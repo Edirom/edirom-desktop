@@ -5,7 +5,7 @@
  * All rects are `{ x, y, width, height }` in pixels.
  */
 
-export const LAYOUT_MODES = Object.freeze(['grid', 'vertical', 'horizontal']);
+export const LAYOUT_MODES = Object.freeze(['cascade', 'grid', 'vertical', 'horizontal']);
 
 const CELL_MARGIN_X = 3;
 const CELL_MARGIN_Y = 2;
@@ -120,8 +120,32 @@ export function horizontalLayout(count, size, origin = { x: 0, y: 0 }) {
     return rects;
 }
 
+/**
+ * The standard stacked view
+ */
+export function cascadeLayout(count, size, origin = { x: 0, y: 0 }) {
+    if (count <= 0) return [];
+
+    const occupied = [];
+    const rects = [];
+
+    for (let i = 0; i < count; i++) {
+        const rect = getSizeAndPosition(size, occupied);
+        occupied.push({ x: rect.x, y: rect.y });
+        rects.push({
+            x: origin.x + rect.x,
+            y: origin.y + rect.y,
+            width: Math.max(PLACEMENT_MIN_SIZE, rect.width),
+            height: Math.max(PLACEMENT_MIN_SIZE, rect.height)
+        });
+    }
+
+    return rects;
+}
+
 export function getLayout(mode, count, size, origin) {
     switch (mode) {
+        case 'cascade': return cascadeLayout(count, size, origin);
         case 'grid': return gridLayout(count, size, origin);
         case 'vertical': return verticalLayout(count, size, origin);
         case 'horizontal': return horizontalLayout(count, size, origin);
