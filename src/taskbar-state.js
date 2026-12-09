@@ -90,11 +90,3 @@ export function languageMenuItems(languages, currentLang) {
         checked: language.code === current
     }));
 }
-
-export function formatClock(date, lang) {
-    try {
-        return new Intl.DateTimeFormat(lang || undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
-    } catch {
-        return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(date);
-    }
-}

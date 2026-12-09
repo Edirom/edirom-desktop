@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
+    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows,
     DEFAULT_LANGUAGES, DEFAULT_LANGUAGE, normalizeLanguages, languageCode, languageMenuItems
 } from '../src/taskbar-state.js';
 import { TASKBAR_LABELS } from '../src/labels.js';
@@ -89,19 +89,6 @@ describe('normalizeWindows', () => {
             { id: '7', title: '', icon: null, active: true, hidden: false, minimized: false, maximized: false }
         ]);
         assert.deepEqual(normalizeWindows('nope'), []);
-    });
-});
-
-describe('formatClock', () => {
-    const date = new Date(2026, 10, 13, 16, 5);
-
-    it('formats hours and minutes for the language', () => {
-        assert.equal(formatClock(date, 'de'), '16:05');
-        assert.match(formatClock(date, 'en-US'), /^4:05\sPM$/);
-    });
-
-    it('falls back to the default locale for invalid languages', () => {
-        assert.equal(typeof formatClock(date, 'not a locale!'), 'string');
     });
 });
 

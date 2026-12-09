@@ -4,11 +4,9 @@ import { PopupMenu, MENU_STYLES } from './menu.js';
 import { Tooltip, TOOLTIP_STYLES } from './tooltip.js';
 import { RovingFocus } from './roving-focus.js';
 import {
-    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows, formatClock,
+    taskButtonAction, windowMenuItems, windowMenuRequest, normalizeWindows,
     DEFAULT_LANGUAGES, DEFAULT_LANGUAGE, normalizeLanguages, languageCode, languageMenuItems
 } from './taskbar-state.js';
-
-const CLOCK_INTERVAL_MS = 10000;
 
 // The layout switcher. Its icons are masks (`mask`), whose images come from the theme through the
 // parts `tool-icon-<action>`. `sort-cascade` returns to the standard stacked view.
@@ -317,18 +315,6 @@ template.innerHTML = `
         white-space: nowrap;
     }
 
-    .clock {
-        flex: 0 0 auto;
-        padding: 0 6px;
-        color: var(--_ed-muted);
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-    }
-
-    .clock[hidden] {
-        display: none;
-    }
-
     .visually-hidden {
         position: absolute;
         width: 1px;
@@ -354,8 +340,6 @@ template.innerHTML = `
     </div>
     <div class="end" part="end-side">
         <div class="tools" part="tools-end" role="toolbar"><button type="button" class="tool language-button" part="tool language-button" data-action="language-switch" aria-haspopup="menu" aria-expanded="false" hidden><span class="language-code" part="language-code"></span><span class="language-chevron" part="language-chevron" aria-hidden="true"></span></button><span class="separator language-separator" part="taskbar-separator" aria-hidden="true" hidden></span><div class="app-tools" part="app-tools" role="group">${toolMarkup(APP_TOOLS)}</div></div>
-        <span class="separator clock-separator" part="taskbar-separator" aria-hidden="true" hidden></span>
-        <time class="clock" part="clock" hidden></time>
     </div>
 </div>
 `;
@@ -377,15 +361,14 @@ const GLOBAL_TOGGLES = {
 
 /**
  * Task bar of the Edirom desktop: window arrangement and global toggles on
- * the left, one button per window in the middle, about/help and an optional
- * clock on the right.
+ * the left, one button per window in the middle, about/help on the right.
  *
  * The `windows` property takes the items of `WindowRegistry#getTaskbarItems()`.
  */
 export class EdiromTaskbar extends HTMLElement {
     static observedAttributes = [
         'labels', 'lang', 'measures-visible', 'annotations-visible',
-        'concordance-navigator-open', 'show-clock', 'show-language-switch', 'languages', 'layout-mode'
+        'concordance-navigator-open', 'show-language-switch', 'languages', 'layout-mode'
     ];
 
     #labels = { ...TASKBAR_LABELS };
@@ -399,7 +382,6 @@ export class EdiromTaskbar extends HTMLElement {
     #toolsStartFocus;
     #toolsEndFocus;
     #windowBarFocus;
-    #clockTimer = null;
     #resizeObserver = null;
 
     constructor() {
@@ -415,8 +397,6 @@ export class EdiromTaskbar extends HTMLElement {
             windowBar: shadow.querySelector('.windows'),
             scrollLeftButton: shadow.querySelector('.scroll-left'),
             scrollRightButton: shadow.querySelector('.scroll-right'),
-            clock: shadow.querySelector('.clock'),
-            clockSeparator: shadow.querySelector('.clock-separator'),
             languageSeparator: shadow.querySelector('.language-separator'),
             languageButton: shadow.querySelector('.language-button'),
             languageCode: shadow.querySelector('.language-code')
@@ -467,7 +447,6 @@ export class EdiromTaskbar extends HTMLElement {
 
     connectedCallback() {
         this.#render();
-        this.#updateClock();
         // The wrapper keeps its size when the scroll buttons appear, so observing it cannot loop.
         if (typeof ResizeObserver !== 'undefined') {
             this.#resizeObserver ??= new ResizeObserver(this.#updateScrollButtons);
@@ -479,7 +458,6 @@ export class EdiromTaskbar extends HTMLElement {
         this.#windowMenu.close();
         this.#languageMenu.close();
         this.#tooltip.hide();
-        this.#stopClock();
         this.#resizeObserver?.disconnect();
     }
 
@@ -492,9 +470,6 @@ export class EdiromTaskbar extends HTMLElement {
         if (name === 'languages') {
             const languages = normalizeLanguages(parseJson(newValue, null));
             this.#languages = languages.length > 0 ? languages : DEFAULT_LANGUAGES.map((language) => ({ ...language }));
-        }
-        if (name === 'show-clock' || name === 'lang') {
-            this.#updateClock();
         }
         this.#render();
     }
@@ -803,34 +778,6 @@ export class EdiromTaskbar extends HTMLElement {
         // ::part() cannot match aria-pressed, so the theme gets the state as a part token.
         button.part.toggle('task-button-active', item.active);
         button.dataset.state = item.minimized ? 'minimized' : item.hidden ? 'hidden' : 'shown';
-    }
-
-    #updateClock() {
-        const { clock, clockSeparator } = this.#elements;
-        this.#stopClock();
-
-        if (!this.isConnected || !this.hasAttribute('show-clock')) {
-            clock.hidden = true;
-            clockSeparator.hidden = true;
-            return;
-        }
-
-        const tick = () => {
-            const now = new Date();
-            clock.dateTime = now.toISOString();
-            clock.textContent = formatClock(now, this.closest('[lang]')?.lang);
-        };
-        tick();
-        clock.hidden = false;
-        clockSeparator.hidden = false;
-        this.#clockTimer = setInterval(tick, CLOCK_INTERVAL_MS);
-    }
-
-    #stopClock() {
-        if (this.#clockTimer !== null) {
-            clearInterval(this.#clockTimer);
-            this.#clockTimer = null;
-        }
     }
 }
 
